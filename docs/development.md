@@ -247,6 +247,8 @@ node tools/screenshot/compare.cjs <控えのフォルダ>          # 作業の�
 
 `.gitignore` でも、これらの種類のファイルと `tmp/`（作業用のメモや書き出したデータを置く場所）を除いています。
 
+この検査は対象のファイル名とテキストを調べます。画像・PDFの中身、過去のコミットやブランチ、Drive やサイトの作成物は検査対象外です。管理画面が新規画像の撮影情報を取り除く処理は [管理画面の仕組み](reference/cms.md#mediaapijs--mediapublishjs--mediafoldersjs--mediastoragejs--画像とフォルダ) を参照してください。
+
 ## 変更を確認して送る
 
 リポジトリの直下で作業します。固定の文章・画像を変えるときも、この手順で送ります。

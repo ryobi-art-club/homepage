@@ -103,7 +103,7 @@ const UPLOAD_IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'h
 
 const UPLOAD_IMAGE_ACCEPT = UPLOAD_IMAGE_TYPES.concat(UPLOAD_IMAGE_EXTENSIONS.map((ext) => '.' + ext)).join(',');
 
-/* ブラウザで縮小してから送る。長い辺が UPLOAD_MAX_EDGE を超えるか UPLOAD_RESIZE_BYTES を超える画像だけを JPEG にする */
+/* 大きくて透明部分やアニメーションのない画像と HEIC・HEIF は、ブラウザで JPEG にしてから送る */
 const UPLOAD_MAX_EDGE = 2000;
 
 const UPLOAD_RESIZE_BYTES = 3 * 1024 * 1024;
@@ -472,20 +472,48 @@ function onMediaFilesChosen(input) {
   setMediaStatus(notImage.name + ' は画像ではないため選べません。画像（JPEG・PNG・WebP・GIF・HEIC）だけを選んでください。', 'error');
 }
 
-/* 大きい画像はブラウザで縮小して JPEG にする。描き直すので、写真に埋め込まれた撮影場所などの情報も消える。
-   描き直せない画像（パソコンのブラウザでの HEIC など）と GIF（動きが消えるため）はそのまま送る */
+/* 透明部分やアニメーションの可能性がある画像は、元の形式のまま送る */
+async function canResizeUploadImage(file, mimeType) {
+  if (mimeType === 'image/jpeg') return true;
+  if (mimeType === 'image/webp') {
+    const header = new Uint8Array(await file.slice(0, 25).arrayBuffer());
+    if (header.length < 25) return false;
+    const type = String.fromCharCode(...header.subarray(12, 16));
+    if (type === 'VP8X') return (header[20] & 0x12) === 0;
+    if (type === 'VP8L') return (header[24] & 0x10) === 0;
+    return type === 'VP8 ';
+  }
+  if (mimeType !== 'image/png') return false;
+  const header = new DataView(await file.slice(0, 64 * 1024).arrayBuffer());
+  if (header.byteLength < 33 || header.getUint32(12) !== 0x49484452) return false;
+  if ((header.getUint8(25) & 4) !== 0) return false;
+  /* 透明度・アニメーションのチャンクは最初の IDAT より前に置かれる */
+  for (let offset = 33; offset + 8 <= header.byteLength;) {
+    const type = header.getUint32(offset + 4);
+    if (type === 0x49444154) return true; /* IDAT */
+    if (type === 0x74524e53 || type === 0x6163544c) return false; /* tRNS / acTL */
+    offset += 12 + header.getUint32(offset);
+  }
+  return false;
+}
+
+/* 画像の撮影情報は、保存前にサーバーで取り除く */
 async function prepareUploadPayload(file) {
-  if (file.type === 'image/gif' || typeof createImageBitmap !== 'function') return readFilePayload(file);
+  const extension = String(file.name || '').toLowerCase().split('.').pop();
+  const mimeType = String(file.type || '').toLowerCase() || 'image/' + (extension === 'jpg' ? 'jpeg' : extension);
+  const isHeic = mimeType === 'image/heic' || mimeType === 'image/heif';
+  if (!isHeic && !await canResizeUploadImage(file, mimeType)) return readFilePayload(file, mimeType);
   let bitmap;
   try {
     bitmap = await createImageBitmap(file);
   } catch (error) {
-    return readFilePayload(file);
+    if (isHeic) throw new Error(file.name + ' はJPEGかPNGに変換してから選んでください。');
+    return readFilePayload(file, mimeType);
   }
   const edge = Math.max(bitmap.width, bitmap.height);
-  if (edge <= UPLOAD_MAX_EDGE && file.size <= UPLOAD_RESIZE_BYTES) {
+  if (!isHeic && edge <= UPLOAD_MAX_EDGE && file.size <= UPLOAD_RESIZE_BYTES) {
     if (bitmap.close) bitmap.close();
-    return readFilePayload(file);
+    return readFilePayload(file, mimeType);
   }
   const scale = Math.min(1, UPLOAD_MAX_EDGE / edge);
   const canvas = document.createElement('canvas');
@@ -498,16 +526,19 @@ async function prepareUploadPayload(file) {
   context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   if (bitmap.close) bitmap.close();
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', UPLOAD_JPEG_QUALITY));
-  if (!blob) return readFilePayload(file);
+  if (!blob) {
+    if (isHeic) throw new Error(file.name + ' はJPEGかPNGに変換してから選んでください。');
+    return readFilePayload(file, mimeType);
+  }
   const name = String(file.name || 'image').replace(/\.[^.]+$/, '') + '.jpg';
   return readFilePayload(new File([blob], name, { type: 'image/jpeg' }));
 }
 
-async function readFilePayload(file) {
+async function readFilePayload(file, mimeType = file.type) {
   const value = String(await readFile(file, 'readAsDataURL') || '');
   return {
     name: file.name,
-    mimeType: file.type || 'application/octet-stream',
+    mimeType: mimeType || 'application/octet-stream',
     data: value.indexOf(',') >= 0 ? value.split(',').pop() : value
   };
 }

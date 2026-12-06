@@ -2,6 +2,8 @@ const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const sources = require('./files.cjs');
+// JPEG のマーカーと、取り除く対象のコメントを持つ見本。
+const jpegWithComment = Buffer.from('ffd8fffe000570686fffda000211ffd9', 'hex');
 
 function iterator(items) {
   let index = 0;
@@ -36,7 +38,9 @@ function setup() {
     createFolder(name) { return new Folder(name, this); }
     createFile(blob) {
       if (blob.name === failingName) throw new Error('Upload failed');
-      return new File(blob.name, this, blob.mimeType);
+      const file = new File(blob.name, this, blob.mimeType);
+      file.bytes = Buffer.from(blob.bytes);
+      return file;
     }
     getSharingAccess() { return this.access; }
     setSharing(access) { this.access = access; return this; }
@@ -118,7 +122,7 @@ function setup() {
   function upload(names = ['new.jpg'], extra = {}) {
     return ctx.uploadManagedFiles('session', {
       kind: 'exhibition', folderId: folder.id, title: item.title, role: 'work', draft: true,
-      files: names.map(name => ({ name, mimeType: 'image/jpeg', data: 'eA==' })), ...extra
+      files: names.map(name => ({ name, mimeType: 'image/jpeg', data: jpegWithComment.toString('base64') })), ...extra
     });
   }
   return { ctx, root, folder, image, item, state, folders, files, File, Folder, activityRoot, recruitRoot, requestRoot, upload,
@@ -202,9 +206,19 @@ test('uploads reuse private staging without changing public folder or existing I
   assert.deepEqual(ids(folder), [image.id]);
   assert.equal(first.folderId, folder.id);
   assert.equal(files.get(first.uploadedFileIds[0]).parent, staging);
+  assert.equal(files.get(first.uploadedFileIds[0]).bytes.toString('hex'), 'ffd8ffda000211ffd9');
   assert.equal(files.get(second.uploadedFileIds[0]).parent, staging);
   assert.equal(ctx.getFolderMedia('session', folder.id).filter(file => file.kind === 'image').length, 3);
   assert.equal(isLocked(), false);
+});
+
+test('unreadable images and HEIC sent directly are rejected before creating any files', () => {
+  const { upload, files, folders } = setup();
+  const initial = [files.size, folders.size];
+  const valid = { name: 'photo.jpg', mimeType: 'image/jpeg', data: jpegWithComment.toString('base64') };
+  assert.throws(() => upload([], { files: [valid, { ...valid, data: 'eA==' }] }), /画像ファイルの形式/);
+  assert.throws(() => upload([], { files: [{ ...valid, name: 'photo.heic', mimeType: 'image/heic' }] }), /JPEGかPNGに変換/);
+  assert.deepEqual([files.size, folders.size], initial);
 });
 
 test('publication keeps exactly registered DM/work IDs and privately preserves all extras', () => {

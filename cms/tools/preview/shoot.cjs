@@ -149,7 +149,7 @@ const CATALOG_CSV = '番号,作者,作品名,サイズ,技法\n1,山田 花子,�
     await wait(options.wait || 400);
   };
   const clickId = async (id, ms = 400) => { await page.click('#' + id); await wait(ms); };
-  /* 操作の途中で showError が呼ばれたら想定外なので、手順の名前と一緒に記録する */
+  /* 操作の途中で予期せず showError が呼ばれたら、手順の名前と一緒に記録する */
   const watchErrors = () => page.evaluate(() => {
     const original = window.showError;
     window.showError = function (error) {
@@ -158,8 +158,9 @@ const CATALOG_CSV = '番号,作者,作品名,サイズ,技法\n1,山田 花子,�
     };
     window.unexpectedErrors = [];
   });
-  const checkErrors = async () => {
+  const checkErrors = async (expectedMessage) => {
     const messages = await page.evaluate(() => window.unexpectedErrors.splice(0));
+    if (expectedMessage && messages.includes(expectedMessage)) messages.splice(messages.indexOf(expectedMessage), 1);
     messages.forEach((message) => problems.push(step + ': ' + message));
   };
 
@@ -308,7 +309,7 @@ const CATALOG_CSV = '番号,作者,作品名,サイズ,技法\n1,山田 花子,�
     const canvas = document.createElement('canvas');
     canvas.width = 2600;
     canvas.height = 1300;
-    const context = canvas.getContext('2d');
+    const context = canvas.getContext('2d', { alpha: false });
     context.fillStyle = '#4a64d8';
     context.fillRect(0, 0, 2600, 1300);
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
@@ -838,6 +839,37 @@ const CATALOG_CSV = '番号,作者,作品名,サイズ,技法\n1,山田 花子,�
     await wait(200);
     await shot('error-5-login-' + label);
   }
+
+  step = '透明な画像と HEIC のアップロード';
+  await load(url);
+  await setScreen(DESKTOP);
+  await watchErrors();
+  await page.evaluate(() => { activatePanel('activities'); return openMediaDialog('activity', 0); });
+  const imageFormats = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 2100;
+    canvas.height = 2;
+    const png = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    const transparent = await prepareUploadPayload(new File([png], 'transparent.png'));
+    /* 中身を読み込めるブラウザを、PNG の画素を HEIC のファイルとして渡して見立てる */
+    const heic = await prepareUploadPayload(new File([png], 'readable.heic', { type: 'image/heic' }));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(['decode error'], 'unreadable.heic', { type: 'image/heic' }));
+    document.getElementById('mediaUploadInput_image').files = transfer.files;
+    const uploaded = window.MOCK_BACKEND.lastUpload;
+    await uploadMedia('image');
+    return {
+      transparentType: transparent.mimeType,
+      converted: heic.mimeType === 'image/jpeg' && heic.name === 'readable.jpg',
+      rejected: uploaded === window.MOCK_BACKEND.lastUpload
+        && document.getElementById('mediaDialogStatus').textContent.includes('JPEGかPNGに変換してから選んでください')
+    };
+  });
+  if (imageFormats.transparentType !== 'image/png' || !imageFormats.converted || !imageFormats.rejected) {
+    problems.push(step + ': ' + JSON.stringify(imageFormats));
+  }
+  await shot('desktop-upload-heic-error');
+  await checkErrors('unreadable.heic はJPEGかPNGに変換してから選んでください。');
 
   await collectCalls();
   await collectCoverage();

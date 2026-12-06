@@ -58,11 +58,12 @@ function uploadManagedFiles(sessionToken, request) {
   const role = String(request.role || 'image').trim().toLowerCase();
   const uploads = files.map((file) => {
     const originalName = requireString_(file && file.name, 'ファイル名', 180);
-    const mimeType = String((file && file.mimeType) || '').trim() || 'application/octet-stream';
+    const mimeType = String((file && file.mimeType) || '').trim().toLowerCase();
     const base64 = String((file && file.data) || '').trim();
     if (!base64) throw new Error(originalName + ' のデータが空です。');
-    validateUploadMime_(kind, role, mimeType, originalName);
-    return { originalName, mimeType, bytes: Utilities.base64Decode(base64) };
+    const bytes = stripUploadImageMetadata_(Utilities.base64Decode(base64), mimeType);
+    if (!bytes) throw new Error(originalName + ' はJPEGかPNGに変換してから選んでください。');
+    return { originalName, mimeType, bytes };
   });
 
   const lock = LockService.getScriptLock();
@@ -147,16 +148,6 @@ function mediaKindFromMime_(mimeType) {
   if (value.indexOf('image/') === 0) return 'image';
   if (value === 'application/pdf') return 'pdf';
   return '';
-}
-
-function validateUploadMime_(kind, role, mimeType, name) {
-  const mediaKind = mediaKindFromMime_(mimeType);
-  if (kind !== 'exhibition' && mediaKind !== 'image') {
-    throw new Error(name + ' は画像ファイルではありません。');
-  }
-  if (kind === 'exhibition' && mediaKind !== 'image') {
-    throw new Error(name + ' は画像ファイルではありません。');
-  }
 }
 
 function buildUploadFileName_(folder, kind, role, originalName, mimeType) {
