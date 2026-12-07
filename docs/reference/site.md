@@ -1,14 +1,14 @@
 # 公開サイトの仕組み
 
-公開サイト（リポジトリの直下）のページの決まり・ビルドのワークフロー・ファイルと関数を調べるときに読みます。公開サイトのファイルは、リポジトリの直下（`scripts/`・`src/` など）にあります。作られ方の全体は [README の「公開サイトの作られ方」](../../README.md#公開サイトの作られ方)。見た目を変える手順は [コードを直して反映する手順](../development.md#公開サイトの見た目や動きを変えるとき)。
+公開サイト（リポジトリ直下）のページ構造・GitHub Actions ワークフロー・固定データ（`src/site_static.json`）・Python スクリプトの詳細を調べるときに読みます。全体のビルドの流れは [README の「公開サイトの作られ方」](../../README.md#公開サイトの作られ方)、見た目の編集手順は [開発手順](../development.md#公開サイトの見た目や動きを変えるとき) を参照してください。
 
 ## ページの構成と表示の決まり
 
 ```
-ナビゲーション（ロゴ、ABOUT / INFO へのリンク、SNS）
+ナビゲーション（ロゴ、ABOUT / INFO リンク、SNS）
 トップ（#home）
 ABOUT（#about）：紹介文と更新履歴（UPDATE LOG）
-INFORMATION（#info-tabs）：タブで切り替え
+INFORMATION（#info-tabs）：タブ切り替え
   ├── 展示会：開催予定 → 直近の展示（作品一覧つき）→ 過去の展示
   ├── 活動記録・告知
   ├── 入部希望の方：基本情報、画材、年間スケジュール、新歓カレンダー
@@ -16,115 +16,140 @@ INFORMATION（#info-tabs）：タブで切り替え
 フッター
 ```
 
-- **展示会の住所**は Google マップを開くリンクにしています（会場名と住所で検索）。下線は住所の文字にだけ引き、地図のアイコンには引きません。地図の埋め込みはしていません（理由は [設計の判断](../decisions.md)）。
-- **会期**は、管理画面が開始日・終了日から作った表示（`date_line`）をそのまま出します。
-- **作品一覧**は、登録した順に行ごとに並べ、1行の高さをそろえて、幅を画像の縦横比に合わせます（`render_work_gallery` と CSS の `.work-gallery`）。
-- **記事や事例の写真**は最大10枚まで使い、4枚まで並べて、それ以上は「+N」と表示します。押すと拡大表示（ライトボックス）になります。
-- **新歓カレンダー・DM**（展示会の案内はがき）はスライド表示です。新歓カレンダーは10枚まで出します。枠の縦横比は、横長の画面（パソコンなど）ではいちばん横長の画像に、縦長の画面（スマホなど）ではいちばん縦長の画像に合わせます（16:9〜4:5）。横長の画面では大きさが画面の高さで、縦長の画面では画面の幅で決まるので、こうするとどの画像も切れずに、いちばん大きく表示されます。パワーポイントの横長の画像も、Instagram 用の正方形・縦長の画像も使えます。DM は、画面の高さに収まる大きさにします。
-- **更新履歴**は、今も公開中の項目に関係するものだけを表示します。`ChangeLog` には変更の種類と項目の ID だけがあり、文言は表示するときに今のタイトルで作ります（`change_log_text`）。そのため、項目の名前を変えると過去の行も新しい名前で出ます。文言の決まりは [データの約束の「更新履歴の文言」](data.md#更新履歴の文言)。
-- **日付**（更新履歴・記事の日付・sitemap）は日本時間で出します。管理画面は日時を世界標準時で保存するので、変換しないと、日本時間の0〜9時に公開したものが前の日になります。
-- 更新履歴は**すべて載せます**。長くなってきたら、直近の期間だけを載せることを考えてください。
-- **検索エンジン向け**：タイトル、説明、SNS で共有したときの表示、`sitemap.xml` を自動で作ります。`src/verification/` の HTML は Google Search Console の所有確認用で、そのまま公開されます。
+- **展示会の住所**：会場名と住所で Google マップを開くリンクを生成します（下線は住所文字のみ。地図埋め込みは不使用）。
+- **会期**：管理画面で生成した `date_line` をそのまま表示します。
+- **作品一覧**：登録順に行ごとへ並べ、行の高さを揃えて画像の縦横比に合わせた幅で配置します（`render_work_gallery` と CSS の `.work-gallery`）。
+- **記事や事例の写真**：最大 10枚を使用し、4枚まで並べて 5枚目以降は「+N」と表示します（クリックで拡大ライトボックス）。
+- **新歓カレンダー・DM**：スライド表示です。新歓カレンダー（最大 10枚）の枠縦横比は、横長画面では最も横長の画像、縦長画面では最も縦長の画像（`16:9`〜`4:5`）に自動調整します。DM は画面の高さに収まるサイズにします。
+- **更新履歴**：現在も公開中の項目のみ表示します。`ChangeLog` の種類と項目 ID から現在のタイトルを引いて表示するため、タイトル変更時は過去行も新タイトルに変わります（文言仕様は [データの仕様](data.md#更新履歴の文言)）。行数は無制限ですべて表示します。
+- **タイムゾーン**：日付表示や `sitemap.xml` は日本時間（JST）に変換して出力します（管理画面は UTC で保存しています）。
+- **SEO・所有確認**：`<title>`・`<meta name="description">`・OGP・`sitemap.xml` を自動生成します。`src/verification/` 配下の HTML ファイルはそのまま `dist/` へコピーされます。
+
+---
 
 ## GitHub Actions とシークレット
 
-サイトのビルドのワークフロー（`.github/workflows/deploy.yml`）は `workflow_dispatch`（手動または管理画面からの起動）だけで動きます。プッシュのたびに動くのは、テストだけのワークフロー（`.github/workflows/check.yml`。公開サイトと管理画面のテスト）です。 ビルドは同時に1つしか動かしません（`concurrency`。公開を続けて押しても、古い内容のビルドが後から終わって新しいサイトを上書きしないように）。
+ビルド用ワークフロー（[`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml)）は `workflow_dispatch`（管理画面からの起動または手動実行）のみで動きます。プッシュごとに動くのはテスト用ワークフロー（[`.github/workflows/check.yml`](../../.github/workflows/check.yml)）です。`deploy.yml` は `concurrency` 設定により同時実行を 1本に制限し、古いビルドによる上書きを防いでいます。
 
-| ジョブ | 内容 |
+| ジョブ | 処理内容 |
 |---|---|
-| `build` | Python の準備 → テスト → 前回の画像のキャッシュを戻す → 内容の取得 → HTML を作る → GitHub Pages 用にまとめる → 画像のキャッシュを保存し、古いキャッシュを消す |
-| `deploy` | GitHub Pages に公開する |
+| `build` | Python セットアップ → テスト実行 → 画像キャッシュ復元 → Google からデータ取得 → HTML 生成 → Pages 用成果物作成 → 画像キャッシュ更新・古いキャッシュ削除 |
+| `deploy` | GitHub Pages へ公開 |
 
 ### 必要なシークレット
 
-リポジトリの「Settings」→「Secrets and variables」→「Actions」に、次のシークレットが必要です。
+リポジトリの「Settings」→「Secrets and variables」→「Actions」に次の 2つを設定します。
 
-| 名前 | 内容 |
+| シークレット名 | 内容 |
 |---|---|
-| `GOOGLE_SERVICE_ACCOUNT_JSON` | サービスアカウントの鍵（JSON ファイルの中身をそのまま貼る） |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | サービスアカウントの秘密鍵（JSON ファイル全文） |
 | `CONTENT_SPREADSHEET_ID` | コンテンツ用スプレッドシートの ID |
 
-サービスアカウントは、スプレッドシートと Drive を**読み取り専用**で使います。コンテンツ用スプレッドシートと、Drive の4つのルートフォルダを、サービスアカウントのメールアドレス（`…@….iam.gserviceaccount.com`）に「閲覧者」で共有しておく必要があります。
+> コンテンツ用スプレッドシートと Drive の 4つのルートフォルダは、サービスアカウントのメールアドレス（`…@….iam.gserviceaccount.com`）へ**「閲覧者」**として共有しておく必要があります。
 
-### 画像のキャッシュ
+### 画像キャッシュ
 
-ビルドで一番時間がかかるのは、Drive からの画像の取得です（[設計の判断](../decisions.md)）。画像は展示会ごとに増え続けるので、前回のビルドで取得した画像を GitHub Actions のキャッシュ（`drive-images-…`）に取っておき、**新しい画像と、Drive で中身が変わった画像だけ**を取得します（Drive のチェックサム `md5Checksum` で判定）。取得は8枚ずつ同時に行い、ファイルの情報は100件ずつまとめて問い合わせます。
+ビルド時間の大部分を占める Drive からの画像取得を高速化するため、前回の画像を GitHub Actions キャッシュ（`drive-images-…`）に保存し、**新規画像と `md5Checksum` が変わった画像だけ**をダウンロードします（並列数 8、メタデータ取得は 100件ずつ一括）。
 
-- **キャッシュには、今のサイトに載っている画像だけを入れます。** 公開リポジトリのキャッシュは、プルリクエストを作れる人（GitHub のアカウントがあれば誰でも）なら中身を読めるためです（[GitHub の説明](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)）。取得の最後に、サイトに使わなかった画像を手元のキャッシュから消し（`prune_cache`）、保存したあとで GitHub 上の古いキャッシュを消します。途中で取得が止まった場合や、古いキャッシュの削除に失敗した場合は、以前のコピーが残ります。
-- 古いキャッシュの削除は `continue-on-error: true` なので、失敗しても公開は進みます。自動削除の一覧取得は最大100件です。手動で消しても、次のビルドで画像を取得し直せます。作品削除の依頼や流出への対応は [作品の公開停止・削除依頼に対応する](../operations.md#作品の公開停止削除依頼に対応する) で、Drive・サイト・作成物も合わせて確認します。
-- 取得結果の集計には、`Images: 120 used, 3 downloaded, 117 from cache, 2 removed from cache, 0 no longer in Drive` のように、画像の枚数が出ます。最後の数は、内容には登録されているのに Drive にもうない（削除された）画像の数で、その画像はサイトに載りません。画像の情報がそれ以外の理由（共有が外れた、Google の一時的な不調など）で読めないときは、ビルドを止めます（黙って画像を消さないため。サイトは前の状態のまま残ります）。
-- 完成したサイト一式は、各実行の作成物 `github-pages` にも残ります。`actions/upload-pages-artifact@v3` の既定の保存期間は1日です（[アクションの定義](https://github.com/actions/upload-pages-artifact/blob/v3/action.yml)）。ビルド後にサイトへの反映が失敗した場合も残り得ます。作成物の削除だけでは、稼働中のサイトや画像キャッシュは消えません。
+- **公開キャッシュへの配慮**：公開リポジトリのキャッシュは PR 作成可能なユーザーなら読める仕様のため、`prune_cache` で**現在のサイトに載る画像だけ**を残してキャッシュを保存し、保存後に古いキャッシュを削除します。
+- 古いキャッシュの削除ステップは `continue-on-error: true` です（一覧取得上限 100件）。手動でキャッシュを全削除しても次回ビルドで再取得されます。
+- 取得ログには `Images: 120 used, 3 downloaded, 117 from cache, 2 removed from cache, 0 no longer in Drive` のように集計が出ます。Drive 上から削除された画像（`no longer in Drive`）は除外して進みますが、共有切れや通信エラーでメタデータが読めない場合は誤削除を防ぐためビルドを停止します。
+- Pages 用成果物 `github-pages` は既定で 1日間保持されます（`actions/upload-pages-artifact@v3`）。削除依頼対応時は [作品の公開停止・削除依頼に対応する](../operations.md#作品の公開停止削除依頼に対応する) を参照してください。
+
+---
+
+## 固定データ（`src/site_static.json`）と静的ファイル
+
+管理画面で編集しない固定コンテンツは [`src/site_static.json`](../../src/site_static.json) と `src/` 配下の画像ファイルで管理します（変更手順は [固定の文章や画像を変える](../operations.md#固定の文章や画像を変える)）。
+
+### `site_static.json` の項目
+
+| キー | 内容 |
+|---|---|
+| `club_name_jp` / `club_name_en` | 部の名前（日本語・英語） |
+| `hero_kicker` / `hero_title` / `hero_subtitle` | トップページの小見出し・大見出し・説明文 |
+| `og_url` | サイトの正式 URL（OGP・SEO・`sitemap.xml` で使用） |
+| `og_image` | SNS 共有時の画像（`logo.png` または URL） |
+| `intro_text` | ABOUT の紹介文 |
+| `information_text` | INFORMATION の導入文 |
+| `exhibitions_static.summary` / `activities_static.summary` | 展示会・活動記録タブの説明文 |
+| `recruit_static` | 入部希望の方タブ（`headline`・`summary`・`info_points`・`materials`・`annual_schedule`） |
+| `requests_static` | ご依頼の方タブ（`summary`・`contact_email`・`contact_instagram`・`contact_x`） |
+| `social_links` | `instagram` / `x` / `email` |
+| `copyright` | フッターの著作権表記 |
+
+**`recruit_static` 内の配列構造**
+
+- `info_points`：`label`（項目名）と `text`（内容）の配列。画像を付けるときは `image`（`src/` 内のファイル名）、リンクを付けるときは `link`（`url` と `label`）を追加します。
+- `materials`：`name`（画材名）と `note`（説明）の配列。
+- `annual_schedule`：`period`（時期）、`label`（内容）、`accent`（色：`yellow` / `blue` / `green` / `white`）の配列。
+
+**文章内のリンク**：`hero_subtitle`・`intro_text`・`information_text`・各タブの `summary`・`info_points` の `text` では、Markdown 記法（`[表示文字](https://example.com)`）でリンクを書けます。
+
+### 静的画像の追加（`STATIC_FILES`）
+
+`src/` 配下の静的画像は、ビルド最後に [`scripts/build_site.py`](../../scripts/build_site.py) が **`STATIC_FILES` に列挙されたファイル名だけ**を `dist/` へコピーしています（現在は `logo.png`・`clubroom.jpg`）。画像を追加したときは `STATIC_FILES` にもファイル名を追加してください。
+
+---
 
 ## ファイルごとの詳細
 
 ```
-（リポジトリの直下。管理画面の cms/ は docs/reference/cms.md）
-├── requirements.txt              Python のライブラリ
+（リポジトリ直下。管理画面の cms/ は docs/reference/cms.md）
+├── requirements.txt              Python 依存ライブラリ
 ├── .github/workflows/deploy.yml  ビルドと公開のワークフロー
-├── .github/workflows/check.yml   プッシュのたびのテスト
-├── .githooks/pre-commit          コミットの前の確認
-├── tests/                        テスト（公開してはいけないものの確認を含む）
+├── .github/workflows/check.yml   プッシュ時の自動テスト
+├── .githooks/pre-commit          コミット前チェック用フック
+├── tests/                        ユニットテスト（公開禁止情報検査を含む）
 ├── scripts/
-│   ├── fetch_google_content.py   スプレッドシート・Drive → JSON と画像
-│   ├── build_site.py             JSON → HTML（入口：読み込み・書き出し・コピー）
+│   ├── fetch_google_content.py   スプレッドシート・Drive からデータと画像を取得
+│   ├── build_site.py             JSON から HTML 一式を生成（入口・コピー）
 │   └── sitebuild/
-│       ├── html.py               HTML を作る道具（html()・rich_text()）
-│       ├── sections.py           部品ごとの HTML（更新履歴・展示会・記事・入部案内・ヒーロー）
+│       ├── html.py               HTML 生成ヘルパー（html()・rich_text()）
+│       ├── sections.py           各セクションの HTML 生成
 │       ├── page.py               ページ全体の組み立てと SEO
-│       └── images.py             画像の縦横比の読み取り
-├── tools/screenshot/             見本のデータでの撮影と比較（Node.js。公開しない）
+│       └── images.py             画像の縦横比読み取り
+├── tools/screenshot/             サンプルデータでのビルド・スクリーンショット比較（Node.js）
 └── src/
-    ├── site_static.json          固定の文章
-    ├── stylesheet.css            見た目
-    ├── site.js                   動き
-    ├── logo.png / clubroom.jpg   画像
-    └── verification/             Google Search Console の所有確認ファイル
+    ├── site_static.json          固定の文章データ
+    ├── stylesheet.css            スタイルシート
+    ├── site.js                   フロントエンド動作（タブ・拡大表示・スライド）
+    ├── logo.png / clubroom.jpg   静的画像
+    └── verification/             Google Search Console 所有確認ファイル
 ```
 
 ### `scripts/fetch_google_content.py`
 
-| 関数 | 役割 |
+| 関数・クラス | 役割 |
 |---|---|
-| `build_clients()` | サービスアカウントの鍵から、スプレッドシートと Drive を読む準備をする（読み取り専用） |
-| `DriveFiles` | Drive の読み取り。ファイルの情報をまとめて問い合わせ（`prefetch_meta`）、画像を同時に取得し（`download`・`finish`）、キャッシュを整理する（`prune_cache`） |
-| `get_sheet_rows()` | シートの各行を、1行目の見出しを名前にして読む |
-| `read_published_content()` | `_PublishedState` から公開中の内容を読む（分けて書かれたセルをつなぎ直し、版を確かめる） |
-| `referenced_file_ids()` | サイトに載せる画像のファイル ID を集める（情報をまとめて問い合わせるため） |
-| `item_images()` | 項目の画像を、登録した順（`mediaFileIds`）に10枚まで取得する |
-| `normalize_recruit_calendar()` | 公開中の新歓カレンダーと画像 |
-| `normalize_activity_articles()` | 公開中の活動記録と画像 |
-| `normalize_requests()` | 公開中のご依頼事例と画像 |
-| `normalize_exhibitions()` | 公開中の展示会を開催予定とアーカイブに分け、DM・作品の画像を取得 |
-| `normalize_change_log()` | 更新履歴の行（`kind`・`item_id`・`note`） |
+| `build_clients()` | サービスアカウント鍵から Sheets / Drive の読み取り専用クライアントを構築する |
+| `DriveFiles` | Drive 操作（`prefetch_meta` でメタデータ一括取得、`download` / `finish` で並列ダウンロード、`prune_cache` でキャッシュ整理） |
+| `get_sheet_rows()` | シートの 1行目をキーとして各行を読み込む |
+| `read_published_content()` | `_PublishedState` から公開データを読み込む（分割列を結合し、`formatVersion` を検証） |
+| `referenced_file_ids()` | 公開対象が参照する Drive ファイル ID を収集する |
+| `item_images()` | 項目の画像を登録順（`mediaFileIds`）に最大 10枚取得する |
+| `normalize_recruit_calendar()` / `normalize_activity_articles()` / `normalize_requests()` / `normalize_exhibitions()` | 各種別データを正規化し、画像をダウンロードする |
+| `normalize_change_log()` | `ChangeLog` の行（`kind`・`item_id`・`note`）を読み込む |
 
-読むシートは `_PublishedState` と `ChangeLog` です（各シートの列は [データの約束（スプレッドシートと保存する形）](data.md)）。
-
-- **内容は `_PublishedState` から読みます**（`read_published_content`）。管理画面が公開のたびに、公開した内容全体を JSON で書くシートです。JSON の形（版2）は [データの約束（スプレッドシートと保存する形）](data.md) にあります。1つのセルに入りきらないとき（45,000文字超）は、管理画面が20,000文字ずつ横の列（`payload_json_2`…）に分けて書き、`payload_json` には `{"storage_format": "chunked-json-v1", "chunk_count": n}` を書きます。読むときにつなぎ直します。
-- シートが読めないとき（`_PublishedState` がない・壊れている・共有が外れた・Google の一時的な不調など）は、ビルドを止めます。サイトは前の状態のまま残ります（空のサイトを公開しないため）。`ChangeLog` だけは、シートがまだないとき（まだ一度も履歴を書いていないとき）に限り、空の履歴として続けます。`ChangeLog` は行数に上限を付けずに全部読みます。
-- `formatVersion` が今の版（2）でない内容は読まずに、ビルドを止めます。形を変えるときは、管理画面と一緒に版を上げます（[データの約束の「形の版」](data.md#形の版)）。
-- 並び順は、管理画面で並べた一覧の順番のままです（ご依頼事例・作品）。
+- **読み込み対象シート**：`_PublishedState` と `ChangeLog`（列仕様は [データの仕様](data.md)）。
+- **エラー時の保護**：`_PublishedState` の欠損・破損・共有切れ・一時エラー、および `formatVersion` 不一致時は、空サイトを上書き公開しないよう即座にエラーでビルドを止めます。`ChangeLog` だけはシート未作成時のみ空として続行します。
 
 ### `scripts/build_site.py` と `scripts/sitebuild/`
 
-| 場所 | 関数 | 役割 |
+| ファイル | 関数 | 役割 |
 |---|---|---|
-| `build_site.py` | `main()` | 全体の流れ。最後に `src/` のファイルを `dist/` にコピーする（[写真を増やすときの注意](../operations.md#写真を増やすときの注意)） |
-| `page.py` | `render_page()` | ページ全体を組み立てる |
-| `page.py` | `build_seo_context()` / `render_sitemap_xml()` | 検索エンジン向けの情報と sitemap |
-| `sections.py` | `render_update_log()` / `change_log_text()` | 更新履歴。日ごとにまとめ、同じ日の同じ文言は1つにする |
-| `sections.py` | `render_exhibition_card()`（`render_exhibition_upcoming()` / `_recent()` / `_archive()` から使う） | 展示会のカード（開催予定・直近・過去） |
-| `sections.py` | `render_exhibition_meta()` / `render_venue_address()` | 展示会の会期と会場。住所を Google マップへのリンクにする |
-| `sections.py` | `render_work_gallery()` | 作品一覧 |
-| `sections.py` | `render_activity_cards()` / `render_request_cards()` | 活動記録・ご依頼事例 |
-| `sections.py` | `render_image_grid()` / `render_carousel()` / `render_recruit_calendar()` | 写真の並べ方・スライド |
-| `sections.py` | `render_timeline()` / `render_info_points()` / `render_material_chips()` | 年間スケジュール・入部の基本情報・画材 |
-| `sections.py` | `render_hero()` | ページの先頭（直近の展示会の作品のスライドショー） |
-| `html.py` | `html()` / `rich_text()` | HTML を作る。改行を `<br>` に、`[文字](URL)` をリンクにする |
-| `images.py` | `image_aspect()` | 画像の縦横比を読む（並べ方の調整に使う） |
+| `build_site.py` | `main()` | ビルド全体の制御と `STATIC_FILES`・`verification/` のコピー |
+| `page.py` | `render_page()` / `build_seo_context()` / `render_sitemap_xml()` | HTML 全体、SEO メタタグ、`sitemap.xml` の生成 |
+| `sections.py` | `render_update_log()` / `change_log_text()` | 更新履歴（日ごとにまとめ、同日同文言を重複排除） |
+| `sections.py` | `render_exhibition_card()` / `render_exhibition_meta()` / `render_venue_address()` / `render_work_gallery()` | 展示会カード、会期・Google マップリンク、作品一覧 |
+| `sections.py` | `render_activity_cards()` / `render_request_cards()` / `render_image_grid()` / `render_carousel()` / `render_recruit_calendar()` | 記事・事例カード、画像グリッド、カルーセル |
+| `sections.py` | `render_timeline()` / `render_info_points()` / `render_material_chips()` / `render_hero()` | 年間スケジュール、基本情報、画材、ヒーロー画像 |
+| `html.py` | `html()` / `rich_text()` | 自動エスケープ付き HTML 生成と改行・Markdown リンク変換 |
+| `images.py` | `image_aspect()` | 画像の縦横比算出 |
 
-管理画面のプレビュー（`cms/UiPreview.html`）は、この部品をまねています。対応する関数は次のとおりです。
+管理画面側のプレビュー（`cms/UiPreview.html`）との対応は次のとおりです。
 
-| サイト（`sections.py`） | 管理画面のプレビュー（`UiPreview.html`） |
+| 公開サイト（`sections.py`） | 管理画面プレビュー（`UiPreview.html`） |
 |---|---|
 | `render_exhibition_card()` | `buildExhibitionPreviewCardHtml()` |
 | `render_exhibition_meta()` | `buildMetaListHtml()` |

@@ -1,35 +1,55 @@
 # 凌美会ホームページ
 
-凌美会のホームページ（<https://ryobi-art-club.github.io/homepage/>）と、部員が内容を編集・公開する管理画面のリポジトリです。2つの部分でできています。
+凌美会のホームページ（<https://ryobi-art-club.github.io/homepage/>）と、部員が内容を編集・公開する管理画面のリポジトリです。次の2つの部分で構成されています。
 
 | 場所 | 役割 |
 |---|---|
-| このリポジトリの直下（`scripts/`・`src/` など） | **公開サイト**。管理画面で保存された内容から HTML を作り、GitHub Pages で公開する |
+| リポジトリ直下（`scripts/`・`src/` など） | **公開サイト**。管理画面で保存された内容から HTML を生成し、GitHub Pages で公開する |
 | `cms/` | 部員がホームページの内容を編集・公開する**管理画面**。Google Apps Script（GAS）で動く |
 
-2026年11月までは、管理画面を別のリポジトリ（`homepage-cms`。今は非公開のアーカイブ）に置いていました。
-
-**資料の前提**：開発・運用の資料は、プログラミングを少し知っている人を想定しています。GAS や GitHub に慣れていなくても読めるように書いています。
-
-**管理者**：資料の中の「管理者」は、このホームページを運用する人のことです。
+- **想定する読者**：開発・運用資料は、プログラミングを少し知っている人を想定しています。GAS や GitHub に慣れていなくても読めるように書いています。
+- **管理者**：資料内の「管理者」は、このホームページを運用・管理する担当者を指します。
 
 ## こんなときは
 
-| したいこと | 読む資料 |
+| 目的 | 読む資料 |
 |---|---|
-| 全体をざっとつかみたい | このページの「システムの全体像」 |
-| 管理者が交代する | [新しい管理者の確認事項](docs/operations.md#新しい管理者の確認事項) |
-| 部員を追加したい、年度替わりの作業をしたい、固定の文章を変えたい | [管理者の手順](docs/operations.md) |
-| 部員から相談された、エラーの通知メールが届いた、反映されない | [困ったとき](docs/troubleshooting.md) |
+| システム全体を把握したい | このページの「[システムの全体像](#システムの全体像)」 |
+| 開発環境を整えてコードを直したい | [開発手順](docs/development.md) と [コードを書くときの決まり](docs/coding-rules.md) |
 | 実装を読み始めたい | [コードを読み始めるとき](docs/development.md#コードを読み始めるとき) |
-| コードを直したい（最初の環境づくりも） | [コードを直して反映する手順](docs/development.md) と [コードを書くときの決まり](docs/coding-rules.md) |
-| 管理画面の作りを調べたい | [管理画面の仕組み](docs/reference/cms.md) |
-| 公開サイトの作りを調べたい | [公開サイトの仕組み](docs/reference/site.md) |
-| スプレッドシートや保存する形を調べたい・変えたい | [データの約束](docs/reference/data.md) |
-| なぜこういう作りなのか知りたい | [設計の判断](docs/decisions.md) |
-| システムを一から作り直したい | [一から作り直す手順](docs/setup.md) |
+| 管理者を交代する（引き継ぎチェック） | [新しい管理者の確認事項](docs/operations.md#新しい管理者の確認事項) |
+| 部員の追加・年度替わり・固定文言の変更をしたい | [運用手順](docs/operations.md) |
+| 部員から相談された・エラー通知が来た・反映されない | [困ったとき（トラブルシューティング）](docs/troubleshooting.md) |
+| 緊急停止・削除依頼・秘密情報の漏えいに対応したい | [緊急時の対応](docs/operations.md#緊急時の対応)・[秘密の情報を誤って公開したとき](docs/troubleshooting.md#秘密の情報を誤って公開したとき) |
+| 管理画面の仕組みを詳しく調べたい | [管理画面の仕組み](docs/reference/cms.md) |
+| 公開サイトの仕組みや `site_static.json` を調べたい | [公開サイトの仕組み](docs/reference/site.md) |
+| スプレッドシートや保存 JSON の仕様を調べたい・変えたい | [データの仕様](docs/reference/data.md) |
+| なぜこの設計になっているか知りたい | [設計の判断](docs/decisions.md) |
+| システムを一から作り直したい・バックアップから戻したい | [初期構築と復旧の手順](docs/setup.md) |
 
-**AI エージェントに作業を頼むとき**：[`AGENTS.md`](AGENTS.md)（全体・公開サイト・管理画面）に作業の決まりごとをまとめています。
+> **AI エージェントに作業を頼むとき**：[`AGENTS.md`](AGENTS.md) に AI 向けのルールと参照先をまとめています。
+
+## よく使うコマンド
+
+セットアップが終わったあとの日常的な確認コマンドです（手順の詳細は [開発手順](docs/development.md)）。
+
+```powershell
+# 公開サイトのテスト・公開禁止ファイルの検査（リポジトリ直下で、Python 仮想環境を有効にして実行）
+python -m unittest discover tests
+python tests/test_repository_contents.py
+
+# 公開サイトをサンプルデータでビルドしてスクリーンショットを撮る（リポジトリ直下）
+node tools/screenshot/shoot.cjs
+
+# 管理画面のユニットテスト・ローカルプレビュー・スクリーンショット（cms/ に移動して実行）
+cd cms
+node --test tests/*.cjs
+node tools/preview/build.cjs
+node tools/preview/shoot.cjs
+
+# 管理画面のコードを GAS へ反映する（リポジトリ直下）
+clasp -P cms push
+```
 
 ## システムの全体像
 
@@ -41,77 +61,75 @@ flowchart LR
     auth["ログイン<br>AppAuth.js"]
     content["内容の保存・公開<br>Content*.js"]
     media["画像<br>Media*.js"]
-    gem["目録の読み取り・誤字チェック<br>AppGemini.js"]
-    dispatch["サイトの作り直しを頼む<br>ContentSiteBuild.js"]
+    gem["目録読み取り・誤字チェック<br>AppGemini.js"]
+    dispatch["サイトビルド起動<br>ContentSiteBuild.js"]
   end
 
   subgraph googleBox["Google のサービス"]
     mail["Gmail"]
     allow[("許可リスト<br>（スプレッドシート）")]
     sheet[("内容のスプレッドシート<br>_PublishedState・ChangeLog など")]
-    drive[("Google Drive<br>画像のフォルダ")]
+    drive[("Google Drive<br>画像フォルダ")]
     gemini["Gemini API"]
   end
 
   subgraph ghBox["GitHub（このリポジトリ）"]
     actions["GitHub Actions<br>.github/workflows/deploy.yml"]
-    build["サイトを作る<br>scripts/ と src/"]
+    build["サイト生成<br>scripts/ と src/"]
     pages["GitHub Pages"]
   end
 
-  visitor(["サイトを見る人"])
+  visitor(["閲覧者"])
 
   member -->|"HtmlService"| cmsBox
   auth -->|"MailApp"| mail
   auth -->|"SpreadsheetApp"| allow
-  content -->|"SpreadsheetApp<br>Sheets API"| sheet
+  content -->|"SpreadsheetApp / Sheets API"| sheet
   media -->|"DriveApp"| drive
   gem -->|"UrlFetchApp"| gemini
-  dispatch -->|"UrlFetchApp<br>GitHub API"| actions
+  dispatch -->|"UrlFetchApp / GitHub API"| actions
   actions --> build
-  sheet -->|"Sheets API<br>読み取りだけ"| build
-  drive -->|"Drive API<br>読み取りだけ"| build
+  sheet -->|"Sheets API（読み取り専用）"| build
+  drive -->|"Drive API（読み取り専用）"| build
   build -->|"dist/"| pages
   pages --> visitor
 ```
 
-- 矢印の上の文字は、使っている Google や GitHub の機能です。GAS の中だけで使う機能（`CacheService` など）は、下の「使っている機能の一覧」にあります。
-- **データの置き場所はスプレッドシートと Drive だけ**です。管理画面にも公開サイトにも、データベースのようなものはありません。
-- **公開サイトは、管理画面の「公開する」かワークフローの手動実行で作り直します。** このリポジトリに push しただけでは反映されず、定期的な自動更新もありません。押してから数分で反映されます（コードを変えたときの作り直し方は [公開サイトを反映する](docs/development.md#公開サイトを反映する)）。
-- 管理画面での「下書き保存」は、スプレッドシートの内部用のシートに保存するだけで、公開サイトには影響しません。
-- 公開サイトに出るのは、管理画面で「公開中」になっている項目だけです。
+- **データベースは使わず、データの置き場所はスプレッドシートと Google Drive だけ**です。
+- **公開サイトは、管理画面の「公開する」または GitHub Actions の手動実行で更新されます。** リポジトリへプッシュしただけでは公開サイトは更新されず、定期的な自動更新もありません。実行から数分で反映されます（手順は [公開サイトを反映する](docs/development.md#公開サイトを反映する)）。
+- 管理画面の「下書き保存」はスプレッドシートの内部シート（`_Drafts`）に保存するだけで、公開サイトには影響しません。
+- 公開サイトに表示されるのは、管理画面で「公開中」になっている項目だけです。
 
 ### どこを直せばよいか
 
-| 変えたいもの | 直す場所 | 反映のしかた |
+| 変えたいもの | 直す場所 | 反映方法 |
 |---|---|---|
 | 展示会・活動記録・新歓・ご依頼の内容 | 管理画面で編集（コードは触らない） | 管理画面の「公開する」 |
-| 部員（ログインできる人） | 許可リストのスプレッドシート | [部員を追加する・外す](docs/operations.md#部員を追加する外す) |
-| サイトの固定の文章（紹介文、活動場所、年間スケジュール、連絡先など） | `src/site_static.json` | push してから手動実行（[固定の文章や画像を変える](docs/operations.md#固定の文章や画像を変える)） |
+| ログインできる部員 | 許可リスト用スプレッドシート | [部員を追加する・外す](docs/operations.md#部員を追加する外す) |
+| サイトの固定文章（紹介文・活動場所・年間スケジュール・連絡先など） | `src/site_static.json` | プッシュしてワークフローを手動実行（[固定の文章や画像を変える](docs/operations.md#固定の文章や画像を変える)） |
 | サイトの見た目・動き | `src/stylesheet.css`・`src/site.js`・`scripts/sitebuild/` | 同上（[公開サイトの見た目や動きを変えるとき](docs/development.md#公開サイトの見た目や動きを変えるとき)） |
 | ロゴ・部室の写真 | `src/logo.png`・`src/clubroom.jpg` | 同上 |
-| サイトがスプレッドシートや Drive から読む部分 | `scripts/fetch_google_content.py` | 同上。管理画面と同じデータを読むので、[データの約束](docs/reference/data.md) も合わせて直す |
-| 管理画面の画面 | `cms/Ui*.html` | `clasp -P cms push` してデプロイ（[管理画面を反映する](docs/development.md#管理画面を反映する)） |
-| 管理画面の保存・公開・画像・ログインの処理 | `cms/` の `.js` ファイル（[管理画面の仕組み](docs/reference/cms.md)） | 同上 |
-| サイトを作り直す手順そのもの | `.github/workflows/deploy.yml` | push すると次の公開から使われる |
+| スプレッドシートや Drive からの読み込み処理 | `scripts/fetch_google_content.py` | 同上。管理画面と同じデータを読むため、[データの仕様](docs/reference/data.md) も合わせて確認する |
+| 管理画面の画面・処理 | `cms/Ui*.html`・`cms/*.js`（[管理画面の仕組み](docs/reference/cms.md)） | `clasp -P cms push` してデプロイ（[管理画面を反映する](docs/development.md#管理画面を反映する)） |
+| サイトビルドの手順そのもの | `.github/workflows/deploy.yml` | プッシュすると次回の公開から使われる |
 
-### 使っている機能の一覧
+### 使っている機能一覧
 
-| 使っている機能 | 使っている場所 | 何に使うか |
+| 機能・サービス | 使っている場所 | 用途 |
 |---|---|---|
-| `HtmlService` | `cms/AppMain.js` | 管理画面を表示する |
-| `SpreadsheetApp`・Sheets API | `cms/Content*.js`・`cms/AppAuth.js` | 内容と許可リストを読み書きする（Sheets API はまとめて速く読むため） |
-| `DriveApp` | `cms/Media*.js` | 画像とフォルダを扱う |
-| `MailApp` | `cms/AppAuth.js`・`cms/AppErrorReport.js` | 確認コードと、管理者へのエラー通知を送る |
-| `CacheService` | `cms/AppAuth.js`・`cms/AppErrorReport.js` | 確認コード・ログインの状態・回数の上限を覚えておく（最長6時間） |
-| `LockService` | `cms/ContentApi.js`・`cms/ContentProofread.js`・`cms/MediaApi.js` | 2人が同時に保存・公開しても壊れないよう、順番にする |
-| `PropertiesService` | `cms/AppConfig.js`・`cms/AppErrorReport.js` | 設定値（Script Properties）を読む |
-| `UrlFetchApp` → Gemini API | `cms/AppGemini.js`（`MediaCatalog.js`・`ContentProofread.js` から呼ぶ） | 目録の画像から作品名と作者を読む、公開前に誤字を探す |
-| `UrlFetchApp` → GitHub API | `cms/ContentSiteBuild.js` | GitHub App の権限で、サイトを作り直すワークフローを起動する |
-| Sheets API・Drive API（サービスアカウント） | `scripts/fetch_google_content.py` | 公開した内容と画像を、読み取りだけの権限で取ってくる |
-| GitHub Actions・GitHub Pages | `.github/workflows/deploy.yml`・`check.yml` | サイトを作って公開する。push のたびにテストする |
+| `HtmlService` | `cms/AppMain.js` | 管理画面の表示 |
+| `SpreadsheetApp`・Sheets API | `cms/Content*.js`・`cms/AppAuth.js` | 内容と許可リストの読み書き（Sheets API は一括読み取りで高速化するため） |
+| `DriveApp` | `cms/Media*.js` | 画像とフォルダの管理 |
+| `MailApp` | `cms/AppAuth.js`・`cms/AppErrorReport.js` | 確認コードと、管理者へのエラー通知メール送信 |
+| `CacheService` | `cms/AppAuth.js`・`cms/AppErrorReport.js` | 確認コード・セッション・回数制限の一時保持（最長6時間） |
+| `LockService` | `cms/ContentApi.js`・`cms/ContentProofread.js`・`cms/MediaApi.js` | 同時保存・公開時の競合防止 |
+| `PropertiesService` | `cms/AppConfig.js`・`cms/AppErrorReport.js` | スクリプト プロパティの読み込み |
+| `UrlFetchApp` → Gemini API | `cms/AppGemini.js` | 目録からの作品情報読み取り、公開前の誤字チェック |
+| `UrlFetchApp` → GitHub API | `cms/ContentSiteBuild.js` | GitHub App 権限でのワークフロー起動 |
+| Sheets API・Drive API（サービスアカウント） | `scripts/fetch_google_content.py` | 公開済み内容と画像の取得（読み取り専用） |
+| GitHub Actions・GitHub Pages | `.github/workflows/deploy.yml`・`check.yml` | サイトのビルド・公開と、プッシュごとの自動テスト |
 
-設定値の一覧は [管理画面の仕組み](docs/reference/cms.md) の「Script Properties（設定値）」にあります。
+設定値の一覧は [スクリプト プロパティと定数](docs/reference/cms.md#スクリプト-プロパティscript-propertiesと定数) にあります。
 
 ### 公開サイトの作られ方
 
@@ -125,21 +143,21 @@ sequenceDiagram
 
   member->>cms: 「公開する」
   cms->>cms: 誤字チェック（Gemini API）
-  cms->>google: 公開する内容を _PublishedState に保存<br>画像を公開用のフォルダへ移す<br>ChangeLog に更新履歴を足す
+  cms->>google: 公開内容を _PublishedState に保存<br>画像を公開用フォルダへ移動<br>ChangeLog に更新履歴を追加
   cms->>actions: ワークフローを起動（GitHub API）
   cms-->>member: 「公開を開始しました」
-  actions->>google: ① scripts/fetch_google_content.py<br>内容と画像を読み取りだけで取る
-  actions->>actions: ② scripts/build_site.py<br>src/ と ①の結果から dist/ を作る
-  actions->>pages: ③ dist/ を公開
-  Note over member,pages: 「公開する」から数分でサイトに出る
+  actions->>google: 1. scripts/fetch_google_content.py<br>内容と画像を読み取り専用で取得
+  actions->>actions: 2. scripts/build_site.py<br>src/ と取得データから dist/ を生成
+  actions->>pages: 3. dist/ を公開
+  Note over member,pages: 「公開する」から数分でサイトに反映
 ```
 
-- ページは `index.html` の1枚だけで、タブの切り替えなどは `site.js` で行います。
+- ページは `index.html` の1枚だけで、タブの切り替えなどは `src/site.js` で行います。
 
 ## 著作権
 
 © 神戸大学美術部凌美会
 
-- このリポジトリのコード・デザイン（CSS）・ロゴ・固定の文章の著作権は、神戸大学美術部凌美会にあります。見ていただくのは歓迎しますが、許可なく使ったり、複製してサイトを作ったりすることはできません。
-- サイトに載せている作品の画像の著作権は、それぞれの作者にあります。
-- ライセンス（使ってよいという許可）は付けていません。理由は [設計の判断](docs/decisions.md)。
+- このリポジトリのコード・デザイン（CSS）・ロゴ・固定の文章の著作権は、神戸大学美術部凌美会にあります。閲覧は歓迎しますが、許可なく利用したり複製してサイトを作成したりすることはできません。
+- サイトに掲載している作品画像の著作権は、それぞれの作者に帰属します。
+- オープンソースライセンスは付けていません（理由は [設計の判断](docs/decisions.md)）。

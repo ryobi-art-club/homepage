@@ -1,338 +1,377 @@
-# コードを直して反映する手順
+# 開発手順（環境構築・確認・反映）
 
-管理画面（`cms/`）や公開サイトのコードを直し、確かめて、反映するときに読みます。流れは次のとおりです。
+管理画面（`cms/`）や公開サイトのコードを修正し、手元で確認して本番へ反映するまでの手順です。
 
-1. [開発の環境を整える](#開発の環境を整える最初に1回)（最初の1回だけ）
-2. 直す：[コードを読み始めるとき](#コードを読み始めるとき)、[公開サイトの見た目や動きを変えるとき](#公開サイトの見た目や動きを変えるとき)、[ハマりどころ](#ハマりどころ)、[コードを書くときの決まり](coding-rules.md)
-3. [確かめる](#確かめる)：変更した箇所に合ったテストや撮影
-4. [反映する](#反映する)：管理画面と公開サイトは、反映の方法が別々
+1. [開発環境のセットアップ](#開発環境のセットアップ)（初回のみ）
+2. 実装の把握・修正：[コードを読み始めるとき](#コードを読み始めるとき)、[コードを変更するときのポイント](#コードを変更するときのポイント)、[コードを書くときの決まり](coding-rules.md)
+3. [テストと動作確認](#テストと動作確認)
+4. [コミットとプッシュ](#コミットとプッシュ)
+5. [本番への反映と切り戻し](#本番への反映と切り戻し)
 
-## 開発の環境を整える（最初に1回）
+---
 
-下の表で、作業に必要な道具を確認します。
+## 開発環境のセットアップ
 
-**動作を確かめた版**（2026年11月）：版が違って動かないときは、この版に合わせて試してください。
+### 動作確認済みのバージョン
 
-| 道具 | 手元で確かめた版 | GitHub Actions | 使うところ |
+| ツール | ローカルで確認済み | GitHub Actions | 主な用途 |
 |---|---|---|---|
-| Git | — | — | リポジトリの取得・コミット、公開してはいけないものの確認 |
-| Node.js | 24 | 24 | 管理画面のテスト・プレビュー、両方の撮影、clasp（clasp は 22 以上が必要） |
-| Python | 3.14 | 3.12 | 公開サイトのビルドとテスト、公開してはいけないものの確認（3.12 以上ならどれでもよい） |
-| clasp | 3.3 | — | 管理画面を GAS に送る |
-| Google Chrome | — | — | 両方の撮影 |
+| Git | — | — | クローン・コミット・プッシュ前のチェック |
+| Node.js | 24 | 24 | 管理画面のテスト・プレビュー、スクリーンショット比較、clasp（clasp は Node.js 22 以上が必要） |
+| Python | 3.14 | 3.12 | 公開サイトのビルドとテスト、秘密情報のチェック（3.12 以上なら可） |
+| clasp | 3.3 | — | 管理画面のコードを GAS へ反映 |
+| Google Chrome | — | — | スクリーンショット撮影（ローカル確認時） |
 
-**1. 道具を入れる**：Git（<https://git-scm.com/>）、Node.js（<https://nodejs.org/>）、Python（<https://www.python.org/>）のうち、作業に必要なものを入れます。Windows で Python を入れるときは、最初の画面の「Add python.exe to PATH」にチェックを入れてください。
+### 初回セットアップ（必須）
 
-**2. リポジトリを手元に持ってくる**：次を実行します。変更を push するには、GitHub のアカウントと、このリポジトリへの書き込み権限が必要です。
+1. **必要なツールをインストールする**
+   - [Git](https://git-scm.com/)、[Node.js](https://nodejs.org/)、[Python](https://www.python.org/) のうち作業に必要なものを入れます。
+   - Windows で Python を入れるときは、インストーラの最初の画面で「Add python.exe to PATH」にチェックを入れます。
+2. **リポジトリをクローンし、Git の作成者情報を設定する**
+   - 変更をプッシュするには、GitHub アカウントとこのリポジトリへの書き込み権限が必要です。
+   - `user.name` と `user.email` はコミット履歴として公開されるため、公開して問題ない名前・アドレスを設定します。
+   ```powershell
+   git clone https://github.com/ryobi-art-club/homepage.git
+   cd homepage
+   git config user.name "部員の名前"
+   git config user.email "member@example.com"
+   ```
+3. **コミット前の公開禁止情報チェックを有効にする**
+   - 公開リポジトリのため、メールアドレス・管理画面の URL・秘密鍵・Excel ファイルなどが紛れ込んだらコミットを止めます。クローンごとに 1 回実行します（詳細は [公開してはいけない情報のチェック](#公開してはいけない情報のチェック)）。
+   ```powershell
+   git config core.hooksPath .githooks
+   ```
+   - あわせて GitHub リポジトリの「Settings」→「Advanced Security」→「Secret Protection」の「Push protection」を有効にしておくと、プッシュ時にも秘密鍵などを止められます（組織のオーナーが 1 回設定）。
+4. **Python の仮想環境（`.venv`）を作る**
+   - 公開サイトのビルドやテストに使うライブラリを専用環境に入れます（`.venv` は Git に含まれません）。
+   - Windows（PowerShell）：
+     ```powershell
+     python -m venv .venv
+     .venv\Scripts\Activate.ps1    # 実行ポリシーのエラーが出たら先に Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+     pip install -r requirements.txt
+     ```
+   - Mac・Linux：
+     ```bash
+     python3 -m venv .venv
+     source .venv/bin/activate
+     pip install -r requirements.txt
+     ```
+   - 2回目以降は、作業を始めるたびに 2行目（`Activate.ps1` または `source …`）だけを実行します。プロンプトの先頭に `(.venv)` が表示されていれば有効です。
+5. **テストが通ることを確認する**
+   - [ユニットテスト](#ユニットテスト) を実行し、初期状態でエラーが出ないことを確認します。
 
-```bash
-git clone https://github.com/ryobi-art-club/homepage.git
-cd homepage
-```
+> **ブランチ運用**：普段の開発は `main` に直接コミット・プッシュして構いません（理由は [設計の判断](decisions.md)）。
 
-この PC で初めてコミットする場合は、作成者の名前とメールアドレスも設定します。次の例を自分の情報に置き換えてください。コミットの情報として公開されるので、公開してよい名前・アドレスを使います。
+### オプション準備（必要な作業のときだけ）
 
-```bash
-git config user.name "部員の名前"
-git config user.email "member@example.com"
-```
+- **スクリーンショットの撮影・比較を行う場合**：リポジトリ直下で必要な方をインストールします。
+  ```powershell
+  npm install --prefix cms/tools/preview   # 管理画面
+  npm install --prefix tools/screenshot    # 公開サイト
+  ```
+  Chrome が標準のパス（Windows では `C:/Program Files/Google/Chrome/Application/chrome.exe`）にないときは、コマンドに `--chrome <Chrome のパス>` を付けるか、環境変数 `CHROME_PATH` を設定してください。
+- **管理画面を GAS へ反映（デプロイ）する場合**（ローカルテストとプレビューだけなら不要）：
+  1. 管理画面の GAS プロジェクトを編集・デプロイする Google アカウントで [Apps Script ユーザー設定](https://script.google.com/home/usersettings) を開き、「Google Apps Script API」をオンにします。オフのままだと `clasp push` が失敗します。
+  2. `clasp` をインストールして同じアカウントでログインします。ログイン情報（`.clasprc.json`）はホームフォルダに保存され、リポジトリ内には置きません。
+     ```powershell
+     npm install -g @google/clasp
+     clasp login
+     ```
 
-**3. コミットの前の確認を有効にする**：このリポジトリは公開しているので、公開してはいけないもの（メールアドレス・管理画面の URL・鍵・Excel など）が入っていたら、コミットを止めます（`tests/test_repository_contents.py`。[公開してはいけないものの確認](#公開してはいけないものの確認)）。コミット前の検査には Python が必要です。次の設定はクローンするたびに1回だけ行います。
+---
 
-```bash
-git config core.hooksPath .githooks
-```
-
-リポジトリの「Settings」→「Advanced Security」→「Secret Protection」の「Push protection」も有効にしておくと、鍵などの形をしたものはプッシュの時点で GitHub が止めます（組織のオーナーが1回だけ設定する）。
-
-**4. Python の仮想環境を作る**
-
-公開サイトのビルドやテストをするときは、必要なライブラリをこのリポジトリ専用の仮想環境（`.venv`）に入れます。`.venv` は Git に入りません。
-
-Windows（PowerShell）：
+## よく使うコマンド
 
 ```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1          # 「スクリプトの実行が無効」と出たら、先に Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
-pip install -r requirements.txt
+# 公開サイトのテスト・公開禁止情報のチェック（リポジトリ直下・.venv 有効時）
+python -m unittest discover tests
+python tests/test_repository_contents.py
+
+# 公開サイトのローカルビルドとスクリーンショット（リポジトリ直下・.venv 有効時）
+node tools/screenshot/shoot.cjs
+
+# 管理画面のテスト・プレビュー・スクリーンショット（cms/ に移動して実行）
+cd cms
+node --test tests/*.cjs
+node tools/preview/build.cjs
+node tools/preview/shoot.cjs
+
+# 管理画面を GAS にアップロード（リポジトリ直下）
+clasp -P cms push
 ```
 
-Mac・Linux：
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-```
-
-次からは、作業を始めるたびに2行目（`Activate.ps1` か `source …`）だけを実行します。行の頭に `(.venv)` と出ていれば、仮想環境を使っています。
-
-**5. 撮影の道具を入れる（撮影・比較するときだけ）**
-
-リポジトリの直下で、撮影したい方のコマンドを実行します。
-
-```bash
-npm install --prefix cms/tools/preview   # 管理画面
-npm install --prefix tools/screenshot     # 公開サイト
-```
-
-Chrome が標準の場所（Windows の `C:/Program Files/Google/Chrome/Application/chrome.exe`）にないときは、撮影のコマンドに `--chrome <chrome の場所>` を付けるか、環境変数 `CHROME_PATH` に場所を入れてください。
-
-**6. 管理画面を GAS に送る準備（反映するときだけ）**
-
-手元のテストとプレビューだけなら、この準備は要りません。
-
-1. 管理画面の GAS プロジェクトを編集・デプロイする Google アカウントで <https://script.google.com/home/usersettings> を開き、「Google Apps Script API」をオンにします。オフのままだと `clasp push` が失敗します。
-2. clasp を入れて、同じアカウントでログインします（画面の案内に従って、ブラウザでログインする）。
-   ```bash
-   npm install -g @google/clasp
-   clasp login
-   ```
-3. ログイン情報（`.clasprc.json`）は PC のホームフォルダに保存されます。リポジトリの中には置かないでください（置いても、コミットの前の確認で止まります）。
-
-**7. 確かめる**
-
-作業する対象（管理画面・公開サイト）の[テスト](#テスト)が通ることを確かめます。管理画面の開発を始めるときは、[手元のプレビュー](#管理画面を手元で確かめるプレビューと撮影)で見本の内容が表示されることも確認します。
-
-**ブランチ**：ふつうは `main` に直接コミットして push して構いません（[設計の判断](decisions.md)）。
+---
 
 ## コードを読み始めるとき
 
-初めてコードを読むときは、部員が「公開する」を押してからサイトに出るまでを、1本の線でたどるのがおすすめです。この流れに、管理画面とサイトのほとんどの部分が出てきます。各段階の関数の役割は、括弧の中の資料の表で調べます。
+初めてコードを読むときは、部員が管理画面で「公開する」を押してから公開サイトに出るまでの流れを 1 本の線でたどるのが近道です。各関数の詳細はリンク先の表で調べられます。
 
-1. **画面を触る**：手元のプレビュー（[管理画面を手元で確かめる（プレビューと撮影）](#管理画面を手元で確かめるプレビューと撮影)）を開き、項目を編集して「公開する」まで押してみる。何ができるシステムかを、先に手でつかみます。
-2. **ボタンからサーバーへ**：`cms/UiPublish.html` の `startPublish` → `publishContent`（誤字チェックのあと、`buildPayload()` で作った内容を `serverCall('publishState', …)` で送る）。`serverCall` は `cms/UiCore.html` にあります（[管理画面の仕組み](reference/cms.md) の「`Ui.html` / 画面のスクリプト」）。
-3. **公開の処理**：`cms/ContentApi.js` の `publishState` を上から読む。`normalizePayload_`（内容を整える）→ `finalizeManagedFolders_`（Drive）→ `writePublishedState_`・`appendChangeLog_`（シートに保存）→ `clearDrafts_`・`cleanupUnreferencedDraftFolders_`（下書きと下書き用フォルダを整理）→ `appendAdminLog_` → `dispatchGithubWorkflow_`（サイトのビルドを起動）→ `collectGarbage_`（片付け）（[管理画面の仕組み](reference/cms.md) の「`ContentApi.js`」、保存する形は [データの約束](reference/data.md)）。
-4. **サイトのビルド**：`.github/workflows/deploy.yml` の手順を上から読む。`scripts/fetch_google_content.py` の `main`（`read_published_content` で内容を読み、`normalize_…` で画像を取る）→ `scripts/build_site.py` の `main` → `scripts/sitebuild/page.py` の `render_page` → `sections.py` の各 `render_…`（[公開サイトの仕組み](reference/site.md) の「ファイルごとの詳細」）。
+1. **まずプレビューを触る**：[管理画面のローカルプレビュー](#管理画面のローカルプレビューとスクリーンショット) をブラウザで開き、項目を編集して「公開する」まで押してシステムの動きをつかみます。
+2. **画面からサーバー呼び出しまで**：[`cms/UiPublish.html`](../cms/UiPublish.html) の `startPublish` → `publishContent` を読みます。誤字チェックのあと、`buildPayload()` で作ったデータを `serverCall('publishState', …)` で送信しています（`serverCall` は [`cms/UiCore.html`](../cms/UiCore.html)）。
+3. **管理画面側の公開処理**：[`cms/ContentApi.js`](../cms/ContentApi.js) の `publishState` を上から読みます（詳細は [管理画面の仕組み](reference/cms.md#contentapijs--画面から呼ばれる入口内容と公開)）。
+   - `normalizePayload_`（入力の検証と整形）
+   - `finalizeManagedFolders_`（Drive フォルダ・画像の整理）
+   - `writePublishedState_`・`appendChangeLog_`（スプレッドシートへ保存。形式は [データの仕様](reference/data.md)）
+   - `clearDrafts_`・`cleanupUnreferencedDraftFolders_`（下書きと不要な下書きフォルダを削除）
+   - `appendAdminLog_` → `dispatchGithubWorkflow_`（GitHub Actions の起動）→ `collectGarbage_`（不要ファイルの削除）
+4. **公開サイトのビルド**：[`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) の流れに沿って読みます（詳細は [公開サイトの仕組み](reference/site.md#ファイルごとの詳細)）。
+   - [`scripts/fetch_google_content.py`](../scripts/fetch_google_content.py) の `main`（`read_published_content` で内容を読み、`normalize_…` で画像を取得）
+   - [`scripts/build_site.py`](../scripts/build_site.py) の `main` → [`scripts/sitebuild/page.py`](../scripts/sitebuild/page.py) の `render_page` → [`sections.py`](../scripts/sitebuild/sections.py) の各 `render_…`
 
-ログイン（`cms/AppAuth.js`）と画像のアップロード（`cms/MediaApi.js`）は、この流れの外にあります。必要になったときに読めば足ります。
+ログイン（[`cms/AppAuth.js`](../cms/AppAuth.js)）と画像アップロード（[`cms/MediaApi.js`](../cms/MediaApi.js)）はこの流れの外側にあるため、必要に応じて読んでください。
 
-## 公開サイトの見た目や動きを変えるとき
+---
 
-- HTML は `scripts/sitebuild/` が Python で組み立てています（外部のテンプレートの仕組みは使っていません）。HTML は `html()`（`sitebuild/html.py`）で作ります。`{名前}` に入れた値は文字として表示されるように書き換わるので、内容に `<` や `"` があってもページは崩れません。管理画面の画面の作り方（`html`…`` ）と同じ考え方です。
-- 見た目は `src/stylesheet.css`、動き（タブ、写真の拡大表示、スライド）は `src/site.js` です。外部のライブラリは使っていません（アイコンだけ Font Awesome を読み込んでいます）。
-- 管理画面の右側の「プレビュー」は、このサイトの見た目をまねて作っています（`cms/UiStyles.html` の「サイトプレビュー」の部分と、`cms/UiPreview.html`）。サイトの見た目を変えたら、管理画面のプレビューも合わせて直すと、部員が公開前に確認しやすくなります。
-- 変更後は [確かめる](#確かめる) の表を使います。
-- 名前の付け方・二重管理をしない・言葉・HTML・CSS の決まりは、管理画面と共通です（[コードを書くときの決まり](coding-rules.md)）。CSS の色や大きさは、`src/stylesheet.css` の先頭の決まった値から役割で選びます。
+## コードを変更するときのポイント
 
-## 外部のライブラリや道具の版を上げるとき
+### 公開サイトの見た目や動きを変えるとき
 
-上げるかどうかの判断は [管理者の手順](operations.md) の「更新を入れるかの判断」。上げたら、[テスト](#テスト) と撮影（`cms/tools/preview/shoot.cjs`・`tools/screenshot/shoot.cjs`）で確かめます。
+- HTML は外部テンプレートエンジンを使わず、[`scripts/sitebuild/`](../scripts/sitebuild/) の Python コードから `html()`（[`sitebuild/html.py`](../scripts/sitebuild/html.py)）で生成しています。プレースホルダ `{名前}` の値は自動で HTML エスケープされるため、入力値に `<` や `"` が含まれても崩れません。
+- スタイルは [`src/stylesheet.css`](../src/stylesheet.css)、動き（タブ切り替え・ライトボックス・スライド）は [`src/site.js`](../src/site.js) にあります（アイコンの Font Awesome 以外の外部ライブラリは不使用）。
+- CSS の色や文字サイズは `src/stylesheet.css` 先頭の変数から役割で選びます（[コードを書くときの決まり](coding-rules.md#見た目css)）。
+- **管理画面の「サイトプレビュー」との同期**：管理画面右側のプレビュー（[`cms/UiStyles.html`](../cms/UiStyles.html) と [`cms/UiPreview.html`](../cms/UiPreview.html)）は公開サイトの見た目を再現しています。公開サイトの見た目を変えたら、こちらも合わせて修正すると公開前の確認が正確になります。
 
-| もの | 直す場所 | 注意 |
-|---|---|---|
-| SheetJS（Excel の目録の読み込み） | `cms/UiMedia.html` の `SHEETJS_URL` と `SHEETJS_INTEGRITY` | 2つを一緒に変える。整合性チェックの値は `curl -s <URL> \| openssl dgst -sha384 -binary \| openssl base64 -A` の結果の頭に `sha384-` を付けたもの。`cms/tools/preview/shoot.cjs` が「SheetJS を整合性チェック付きで読み込めた」と出すか確かめる |
-| Font Awesome（アイコン） | 管理画面の `cms/Ui.html` と、サイトの `scripts/sitebuild/page.py` | 両方の URL と `integrity` を一緒に変える。値は `curl -s <URL> \| openssl dgst -sha512 -binary \| openssl base64 -A` の結果の頭に `sha512-` を付けたもの（[cdnjs](https://cdnjs.com/libraries/font-awesome) のページにも載っている）。撮影でアイコンが出るか確かめる |
-| Python のライブラリ | `requirements.txt` | 大きな版上げで壊れないよう上限（`<3` など）を付けている。上限を上げたら、テストと撮影のあと、手動実行（Run workflow）で本番のビルドが通るか確かめる |
-| GitHub Actions の部品 | `.github/workflows/deploy.yml`・`check.yml` の `actions/checkout@v5` など | 上げたら、手動実行（Run workflow）でビルドが通るか確かめる |
-| Node.js・Python の版 | `.github/workflows/` の `node-version`・`python-version` と、このページの「動作を確かめた版」の表 | 手元とワークフローの両方で、テストが通るか確かめる |
+### 管理画面（`cms/`）を変えるとき
 
-## ハマりどころ
+- 編集中のデータはすべて `appState.state` だけに持ち、送信形式の整形は `buildPayload()` に集約します（[コードを書くときの決まり](coding-rules.md#html-と画面の状態管理)）。
+- 画面の HTML は `` html`…` `` テンプレートリテラルで組み立てます（自動 HTML エスケープ）。
+- 画面スクリプト（`UiCore.html` など 5ファイル）には **HtmlService の制約で書いてはいけない文字列**があります（[画面のスクリプトに書けない文字列がある](#画面のスクリプトに書けない文字列がある)）。
+- 画面の関数を追加・変更したら、[`cms/tools/preview/shoot.cjs`](../cms/tools/preview/shoot.cjs) にも操作を追加し、「一度も実行されなかった関数」が出ないようにします。新しいサーバー関数を追加したら [`cms/tools/preview/mock-backend.js`](../cms/tools/preview/mock-backend.js) にもモックを追加します。
 
-### 試すための別の環境はない
+---
 
-管理画面にも公開サイトにも、本番とは別の「試す用」の環境はありません（[設計の判断](decisions.md)）。GAS の「デプロイをテスト」（URL の末尾が `/dev`）の管理画面も、**本番のスプレッドシート・Drive・GitHub Actions を使います**。そこで「下書き保存」すれば本番の下書きに入り、「公開する」を押せば本物のサイトが作り直され、全員の下書きも消えます。
+## テストと動作確認
 
-- 見た目や動きは、まず手元のプレビューとサンプルデータで確かめます（[管理画面を手元で確かめる（プレビューと撮影）](#管理画面を手元で確かめるプレビューと撮影)、[公開サイトを手元で作って確かめる（撮影）](#公開サイトを手元で作って確かめる撮影)）。
-- `/dev` で確かめるのは、手元では再現できないこと（Google のサービスとのやりとり）だけにし、保存や公開を押すときは本番の操作だと思って行います。
+変更した箇所に合わせて、次の確認を行います。
 
-### 画面のスクリプトに書いてはいけない文字列がある
-
-画面のスクリプト（`UiCore.html` など5つ）は GAS の HtmlService で `Ui.html` の中に埋め込まれて配信されます。このとき、次の文字列があると `<script>` の中身が壊れ、`Uncaught SyntaxError: Invalid or unexpected token` になります。そうなると関数が1つも定義されず、「確認コードを送信」を押しても何も起きない状態になります。
-
-- `https://`、`http://`、`//`（**`//` のコメントも書けません**。コメントは `/* */` を使う）
-- `image/*`
-- SVG の `xmlns="http://www.w3.org/2000/svg"`
-
-URL は `URL_PROTOCOL + 'www.example.com/…'` のように組み立て（`URL_PROTOCOL` は `'https:' + String.fromCharCode(47, 47)`）、`image/*` は `'image/' + '*'` と分けて書きます。インライン SVG は `xmlns` なしで表示できます。
-
-`node --test tests/*.cjs` の `ui-script.test.cjs` が、構文エラーとこれらの文字列を自動で確認します。
-
-### スプレッドシートに書くと値が勝手に変わる
-
-スプレッドシートは、`=` で始まる文字を数式、`2026-05-10` を日付、`001` を数字として扱います。内容のシートに書くときは、セルの書式を「書式なしテキスト」（`@`）にしてから書いています（`ContentStore.js` の `writeSheet_`）。新しくシートに書く処理を足すときも同じようにしてください。
-
-### `.claspignore`
-
-GAS に送らないファイルは `.claspignore` に書きます。手元専用のファイル（Node.js 用のツールなど）を足したら、ここにも足してください。足し忘れると GAS に送られ、GAS 側でエラーになることがあります。
-
-### スマホ表示の指定は `AppMain.js` にある
-
-スマホで画面の幅に合わせて表示するための指定（viewport）は、`Ui.html` ではなく `AppMain.js` の `doGet()` で付けています（`addMetaTag`）。HtmlService では `Ui.html` に書いても効かないためです。プレビュー（`tools/preview/build.cjs`）でも同じ指定を足しています。
-
-### ログインの有効期限は、操作しても延びない
-
-ログインの有効期限（`SESSION_TTL_MINUTES`。[Script Properties（設定値）](reference/cms.md#script-properties設定値)）は、**ログインした時点から**数えます。操作していても延長されません。再読み込みしても有効期限の間はログインしたままですが、延長はされません。切れると「セッションが切れています」と出るので、こまめな下書き保存を部員に勧めています。
-
-### Drive を手で直接いじると、次に変更するまで合わせ直されない
-
-公開処理は、前回の公開から変わっていない項目の Drive のフォルダを確認しません（[管理画面の仕組み](reference/cms.md#contentapijs--画面から呼ばれる入口内容と公開)の「変わった分だけ処理する」）。Drive でフォルダ名や共有設定を手で変えても、その項目を管理画面で変更して公開するまでは、そのままになります。ファイルの管理は管理画面の中で行ってください。
-
-### 複数の Google アカウントでログインしていると開けない
-
-部員のブラウザに複数の Google アカウントでログインしていると、「現在、ファイルを開くことができません」と出ることがあります。GAS のウェブアプリでよく知られた問題で、コードでは直せません。対処は [部員からよく聞かれること](troubleshooting.md#部員からよく聞かれること) にあります。
-
-### 改行コード
-
-Windows で作業するとファイルの改行コードが CRLF になります。Git が自動で変換するので、ふつうは気にしなくて大丈夫です。スクリプトでファイルを書き換えるときは、元の改行コードを保ってください。
-
-## 確かめる
-
-| 変更したところ | 手元で確かめること |
+| 変更箇所 | 手元で確認すること |
 |---|---|
-| 資料だけ | リンク先・見出し、コマンドの実行場所、[公開してはいけないものの検査](#公開してはいけないものの確認) |
-| 管理画面 | [管理画面のテスト](#テスト)。表示や操作を変えたら、[見本のプレビューと撮影](#管理画面を手元で確かめるプレビューと撮影)でも確認 |
-| 公開サイトのコード・固定の文章や画像 | [公開サイトのテスト](#テスト)。掲載内容・表示・動きを変えたら、[見本データで作ったサイト](#公開サイトを手元で作って確かめる撮影)でも確認 |
-| 共通の保存形式・更新履歴 | [両方のテスト](#テスト)。[データの約束](reference/data.md)と、保存・読み取りの結果を見本データで照合 |
+| ドキュメントのみ | リンク先・見出し名・コマンドの実行場所、[公開してはいけない情報のチェック](#公開してはいけない情報のチェック) |
+| 管理画面（`cms/`） | [ユニットテスト](#ユニットテスト)。UI や操作を変えたら [ローカルプレビューとスクリーンショット](#管理画面のローカルプレビューとスクリーンショット) も確認 |
+| 公開サイト・固定文章・画像 | [ユニットテスト](#ユニットテスト)。表示や動きを変えたら [公開サイトのローカルビルドとスクリーンショット](#公開サイトのローカルビルドとスクリーンショット) も確認 |
+| 共通の保存形式・更新履歴 | 両方の [ユニットテスト](#ユニットテスト)。[データの仕様](reference/data.md) とサンプルデータでの読み書き結果を照合 |
 
-見た目や動きを変えずに画面まわりのコードを整理するときは、作業前後の撮影結果が1画素ずつ一致するかを確かめます。管理画面では、サーバーに送った内容も照合します。
+> 見た目や動きを変えずにコードを整理（リファクタリング）するときは、作業前後のスクリーンショットが 1画素ずつ一致することを `compare.cjs` で確認します。管理画面ではサーバー送信内容（`server-calls.json`）も比較されます。
 
-### テスト
+### ユニットテスト
 
-管理画面のテストは `cms/` で実行します。
+どちらもサンプルデータ（Google 非接続）だけで実行します。
 
-```bash
+```powershell
+# 管理画面のテスト（cms/ フォルダで実行）
+cd cms
 node --test tests/*.cjs
-```
 
-公開サイトのテストとリポジトリの検査は、Python の仮想環境を有効にしてリポジトリの直下で実行します。
-
-```bash
+# 公開サイトのテストと公開禁止情報チェック（リポジトリ直下・.venv 有効時）
 python -m unittest discover tests
 ```
 
-どちらも見本のデータで確認します。
+GitHub Actions（[`.github/workflows/check.yml`](../.github/workflows/check.yml)）でもプッシュのたびに両方が実行されます。本番ビルド（`deploy.yml`）の前にも公開サイトのテストが走り、失敗するとビルドを中断して現在のサイトを残します。
 
-GitHub Actions でも、プッシュのたびに両方を動かします（`.github/workflows/check.yml`）。サイトのビルドの前にも、公開サイトのテストを動かし、通らなければビルドを止めます（サイトは前の状態のまま残ります）。
+### 管理画面のローカルプレビューとスクリーンショット
 
-### 管理画面を手元で確かめる（プレビューと撮影）
+`cms/` フォルダで実行し、生成された `cms/tools/preview/out/preview.html` をブラウザで開きます。
 
-リポジトリの直下から次を実行し、`cms/tools/preview/out/preview.html` をブラウザで開きます。見本のデータで、変更した表示や操作を確認します。
-
-```bash
+```powershell
 cd cms
 node tools/preview/build.cjs
+node tools/preview/shoot.cjs    # 全機能を自動操作してスクリーンショット撮影・検査
 ```
 
-画面を撮影するときは、同じ `cms/` で `node tools/preview/shoot.cjs` を実行します。詳しくは [プレビューの説明](../cms/tools/preview/README.md) を参照してください。
+`shoot.cjs` はログインから公開までの画面（`tools/preview/out/shots/`）を撮影し、次の 4点を報告します。
 
-`shoot.cjs` は、ログインから公開までのボタンをひととおり押し、崩れやすい画面を撮影します（`tools/preview/out/shots/`）。最後に次の内容を表示します。
+- 横はみ出し（PC・タブレット・スマホ縦・スマホ横）
+- 画面内の JavaScript エラー
+- 画面スクリプトの関数のうち一度も実行されなかったもの（空であることが必須）
+- SheetJS を整合性チェック（SRI）付きで読み込めたか
 
-- 画面が横にはみ出していないか（スマホ・タブレット・横向きの各サイズ）
-- 画面の中で JavaScript のエラーが起きていないか
-- 画面のスクリプト（`UiCore.html` など5つ）の関数のうち、一度も動かなかったもの（機能を足したら、ここに出ないよう撮影の手順も足す）
-- Excel 読み込み用のライブラリ（SheetJS）を、整合性チェック付きで読み込めたか
+ログイン画面やエラー通知モードのテスト方法、作業前後の比較手順（`compare.cjs`）は [CMS ローカルプレビューの説明](../cms/tools/preview/README.md) を参照してください。
 
-撮影結果の比べ方は [プレビューの説明の「見た目と動きが変わっていないか比べる」](../cms/tools/preview/README.md#3-見た目と動きが変わっていないか比べる作りを整理するとき) を参照してください。
+### 公開サイトのローカルビルドとスクリーンショット
 
-### 公開サイトを手元で作って確かめる（撮影）
+公開サイトも Google には接続せず、サンプルデータ（[`tools/screenshot/sample-content.json`](../tools/screenshot/sample-content.json)）だけを使ってローカルビルドと確認を行います（Google からの取得処理 [`scripts/fetch_google_content.py`](../scripts/fetch_google_content.py) はモックを使った [`tests/test_fetch_google_content.py`](../tests/test_fetch_google_content.py) でテストします）。
 
-公開サイトも管理画面と同じく、手元では見本のデータ（`tools/screenshot/sample-content.json`）だけでサイトを作って確かめます。Google には接続しないので、鍵は要りません（理由は [設計の判断](decisions.md)）。スプレッドシートや Drive から読む部分（`scripts/fetch_google_content.py`）は、Google の代わりに偽物を使う [テスト](#テスト)（`tests/test_fetch_google_content.py`）で確かめます。
-
-```bash
-npm install --prefix tools/screenshot                 # 最初の1回だけ
-node tools/screenshot/shoot.cjs                       # サイトを作って撮影する
-node tools/screenshot/compare.cjs --save <控えのフォルダ>   # 見た目を変えないはずの作業の前に、控えを取る（リポジトリの外に置く）
-node tools/screenshot/compare.cjs <控えのフォルダ>          # 作業のあとに、1画素ずつ比べる
+```powershell
+# リポジトリ直下で実行（要 Chrome・Node.js・.venv・ネット接続）
+node tools/screenshot/shoot.cjs
 ```
 
-- `shoot.cjs` は、見本のデータからサイトを作り（`tools/screenshot/out/dist/index.html`。ブラウザで開いて触れる）、パソコン・タブレット・スマホ・スマホ横向きで撮影します（`tools/screenshot/out/shots/`）。画面の横はみ出しと、画面のエラーも報告します。
-- Chrome と Node.js と Python の仮想環境、ネット接続（フォントとアイコンを CDN から読むため）が要ります。
-- 撮影は、動きを減らす設定（`prefers-reduced-motion`）で行います。スライドショーなどの時間で動く表示が止まり、何度撮っても同じ画像になります。
-- 本番で表示崩れが見つかったら、同じ条件のデータを `sample-content.json` に足しておくと、次から手元で確かめられます。
+- サンプルデータからサイトを生成（`tools/screenshot/out/dist/index.html` をブラウザで確認可能）し、PC・タブレット・スマホ縦・スマホ横の画像を `tools/screenshot/out/shots/` に保存します。
+- 横はみ出しと画面エラーを検出します。`prefers-reduced-motion` を有効にして撮影するため、スライドショー等のアニメーションが止まり、何度撮っても同じ画像になります。
+- 本番で表示崩れが見つかったときは、同じ条件のデータを `sample-content.json` に追加しておくと再発を防げます。
 
-### 公開してはいけないものの確認
+**見た目を変えない整理作業での比較手順**（基準フォルダは `tmp/` などリポジトリ外か Git 除外先に置く）：
 
-このリポジトリは公開しています。`tests/test_repository_contents.py` は、次のものが入っていたら失敗します。コミットの前（`.githooks/pre-commit`）は `git add` したコミット予定の内容を、通常のテストとプッシュ・ビルド時（`check.yml`・`deploy.yml`）は作業中のファイルを調べます。通常の検査には、`.gitignore` で除かれていない未追跡ファイルも含めます。検出結果にはファイル名と情報の種類を出し、見つけた値そのものは出しません。
+```powershell
+node tools/screenshot/shoot.cjs
+node tools/screenshot/compare.cjs --save ../ryobi-shots-before
+# （コードを変更する）
+node tools/screenshot/shoot.cjs
+node tools/screenshot/compare.cjs ../ryobi-shots-before
+```
 
-- メールアドレス（見本用に予約されたドメイン（`example.com`・`.test` など）と、サイトに載せている部の連絡先を除く）
-- 管理画面の URL（Apps Script のウェブアプリの URL）
-- 鍵（サービスアカウントの秘密鍵）
-- 部員の情報が入りやすいファイル（スプレッドシートを書き出した Excel、clasp のログイン情報）
+### 公開してはいけない情報のチェック
 
-`.gitignore` でも、これらの種類のファイルと `tmp/`（作業用のメモや書き出したデータを置く場所）を除いています。
+ドキュメントだけを更新したときなど、追加ライブラリなしで検査だけを実行する場合はリポジトリ直下で次を実行します。
 
-資料だけを直したときなど、公開してはいけないものの確認だけを行う場合は、リポジトリの直下で実行します。このコマンドは Python の追加ライブラリなしで動きます。
-
-```bash
+```powershell
 python tests/test_repository_contents.py
 ```
 
-この検査は対象のファイル名とテキストを調べます。画像・PDFの中身、過去のコミットやブランチ、Drive やサイトの作成物は検査対象外です。管理画面が新規画像の撮影情報を取り除く処理は [管理画面の仕組み](reference/cms.md#mediaapijs--mediapublishjs--mediafoldersjs--mediastoragejs--画像とフォルダ) を参照してください。
+- **何が検査されるか**：コミット前フック（`.githooks/pre-commit`）ではステージング済みの内容、通常テストと GitHub Actions では `.gitignore` 以外の追跡・未追跡ファイルを検査します。検出時はファイル名と種別だけを表示し、値そのものは出力しません。
+- **止められる情報**：
+  - メールアドレス（`example.com`・`.test` などの予約ドメインと、サイト公開の連絡先アドレスを除く）
+  - 管理画面（GAS ウェブアプリ）の URL
+  - サービスアカウントの秘密鍵
+  - 会員情報などが入りやすいファイル（`.xlsx` / `.xls`、`.clasprc.json`、サービスアカウント鍵 JSON）
+- 画像や PDF などのバイナリ内部、過去の Git 履歴、Google Drive や生成物（`dist/`）は検査対象外です。個人用メモやエクスポートファイルは `.gitignore` で除外されている `tmp/` かリポジトリの外に置いてください。
 
-## 変更を確認して送る
+---
 
-リポジトリの直下で作業します。固定の文章・画像を変えるときも、この手順で送ります。
+## コミットとプッシュ
 
-1. 変更したファイルと差分を確認する。
-   ```bash
+リポジトリ直下で作業します。固定の文章・画像を変える場合も同じ手順です。
+
+1. 変更ファイルと差分を確認する。
+   ```powershell
    git status --short
    git diff
    ```
-2. [確かめる](#確かめる)の表を見て、変更した部分を手元で確認する。
-3. 今回変更したファイルだけを選び、送る差分を確認してコミットする。次は `src/site_static.json` を変えた例。ほかのファイルを変えたときは、そのファイル名を指定する。
-   ```bash
+2. 変更箇所に合う [テストと動作確認](#テストと動作確認) を実行する。
+3. 今回変更したファイルだけをステージングし、差分を確認してコミットする（以下は `src/site_static.json` の例）。
+   ```powershell
    git add src/site_static.json
    git diff --cached
    git commit -m "固定の文章を更新"
    ```
-4. GitHub に送る。
-   ```bash
+4. GitHub にプッシュする。
+   ```powershell
    git push
    ```
 
-**確かめ方**：GitHub の `main` に今のコミットが表示されれば、送信は完了です。公開サイトと管理画面への反映は、次の手順で別々に行います。
+**完了の確認**：GitHub の `main` ブランチにコミットが反映され、Actions のテスト（`check.yml`）が通っていれば完了です。本番反映は次の手順で行います。
 
-## 反映する
+---
 
-管理画面（GAS）と公開サイト（GitHub Pages）は、同じリポジトリにあっても反映は別々です。
+## 本番への反映と切り戻し
+
+管理画面（GAS）と公開サイト（GitHub Pages）は同じリポジトリにありますが、**本番への反映は別々**に行います。
 
 ### 管理画面を反映する
 
-`clasp -P cms push` で送るのはテスト用の版だけです。部員が使っている本番の管理画面は、手順4のデプロイまで変わりません。
+`clasp -P cms push` で送られるのはテスト用（`/dev`）コードまでです。部員が使う本番の管理画面は、手順 4 のデプロイを行うまで切り替わりません。
 
-1. リポジトリの直下で `clasp -P cms push` を実行する（`-P cms` で `cms/.clasp.json` を使う。`cms/` に移らなくてよい）。`cms/.claspignore` に書いたもの（`tests/`・`tools/` など）は送られない。
-   ```bash
+1. リポジトリ直下で GAS へコードをアップロードする（`cms/.claspignore` の対象は送られない）。
+   ```powershell
    clasp -P cms push
    ```
-2. 確かめたいときは、GAS エディタの「デプロイ」→「デプロイをテスト」の URL（末尾が `/dev`）で、テスト用の版を開く。**データは本番と同じ**です（[試すための別の環境はない](#試すための別の環境はない)）。
-3. GAS エディタで「デプロイ」→「デプロイを管理」を開き、本番のデプロイを選んで「編集」（鉛筆）を押す。
-4. バージョンを「新バージョン」にして「デプロイ」を押す。
+2. 必要に応じて確認する：GAS エディタの「デプロイ」→「デプロイをテスト」（URL 末尾が `/dev`）を開く。**データは本番と同じ**ため注意する（[試すための別環境はない](#試すための別環境はない)）。
+3. GAS エディタで「デプロイ」→「デプロイを管理」を開き、本番のデプロイを選んで「編集」（鉛筆アイコン）を押す。
+4. バージョンで「新バージョン」を選び、「デプロイ」を押す。
 
-**確かめ方**：管理画面を再読み込みしてログインし、内容を読み込めることと、変更した機能が動くことを確かめれば完了です。管理画面の URL は変わりません（部員は再読み込みするだけで新しい版になります）。「新しいデプロイ」を作ると URL が変わってしまうので、使いません。
+> 「新しいデプロイ」を作ると管理画面の URL が変わってしまうため使わないでください。既存デプロイの編集なら URL は変わりません。
 
-### 管理画面を元に戻す
+**完了の確認**：本番の管理画面を再読み込みしてログインし、データ読み込みと変更した機能が動くことを確認します。
 
-古い内容の上書き防止を含まない版へ戻すと、古い画面からの公開を止める機能も失われます。基準の情報を持たない既存下書きや開いたままの画面は、上書き防止を反映した版ではそのまま公開できないため、[古い内容からの公開を止められたとき](troubleshooting.md#古い内容からの公開を止められたとき)に沿って控えてから読み直します。
+### 管理画面を前のバージョンに戻す
 
-1. 今回の変更で保存形式を変えていないか、戻す版が現在のデータを読めるかを確認する（[データの約束](reference/data.md)、[両方を変えるときの順番](#両方を変えるときの順番)）。対応していなければ、その版へは戻さない。
-2. GAS エディタで「デプロイ」→「デプロイを管理」を開き、本番のデプロイの「編集」（鉛筆）を押す。
-3. バージョンに戻す番号を選んで「デプロイ」を押す。
-4. 管理画面を再読み込みしてログインし、内容を読み込めることと、問題になった箇所が回復したことを確認する。
+手元のコードを戻さずに、GAS エディタ上で前のバージョンへ切り替えられます（保存済みデータは戻りません）。
 
-手元のコードを戻さずに、管理画面を前の版に切り替えられます。保存済みの内容は戻りません。
+1. 今回の変更で保存形式（`formatVersion`）を変えていないか、戻したいバージョンが現在のデータを読めるかを確認する（[データの仕様](reference/data.md)）。対応していなければ戻さない。
+2. GAS エディタで「デプロイ」→「デプロイを管理」を開き、本番デプロイの「編集」（鉛筆アイコン）を押す。
+3. バージョンに戻したい番号を選び、「デプロイ」を押す。
+4. 管理画面を再読み込みしてログインし、データ読み込みと不具合箇所の回復を確認する。
+
+> **注意**：古い内容の上書き防止機能を含まないバージョンに戻すと、古い画面からの公開を止める仕組みも失われます。また、基準情報を持たない既存下書きや開いたままの画面から直接公開できなくなった場合は、[古い内容からの公開を止められたとき](troubleshooting.md#古い内容からの公開を止められたとき) に沿って内容を保存してから読み直します。
 
 ### 公開サイトを反映する
 
-push だけでは、サイトは作り直されません（ビルドのワークフローは「公開する」か手動実行でだけ動きます。理由は [設計の判断](decisions.md)）。
+`git push` しただけでは公開サイトは更新されません（理由は [設計の判断](decisions.md)）。
 
-1. [変更を確認して送る](#変更を確認して送る) の手順で、変更をコミットして push する。コードや固定ファイルを変えていない場合は、この手順を省略する。
-2. GitHub の「Actions」→「Build and Deploy Ryobi Site」→「Run workflow」で、変更を push した `main` を選んで実行する。
+1. 変更をコミットして `main` へプッシュする（コードや固定ファイルを変えていない場合は不要）。
+2. GitHub の「Actions」→「Build and Deploy Ryobi Site」→「Run workflow」を開き、`main` ブランチを選んで実行する。
 
-**確かめ方**：「Actions」のビルドが成功し、サイトが変わっていれば完了です。失敗したときは [困ったとき](troubleshooting.md)。
+**完了の確認**：Actions のビルドが成功（緑）になり、数分後に公開サイトが変わっていれば完了です。失敗時は [公開したのにサイトが変わらない](troubleshooting.md#公開したのにサイトが変わらない) を確認してください。
 
-管理画面の「公開する」でもサイトは作り直されます。ただし、管理画面の内容を公開し、全員の下書きも消す操作なので、コードや固定の文章・画像だけを反映するときは、上の手動実行を使います。
+> 管理画面の「公開する」でもサイトは再ビルドされますが、全員の下書きが削除されるため、コードや固定ファイルの反映には必ず GitHub Actions の手動実行を使います。
 
-### 公開サイトのコードの変更を取り消す
+### 公開サイトのコード変更を取り消す
 
-コードを変えて公開したあと、表示や動きに不具合が見つかり、その変更を取り消すときの手順です。固定の文章や画像の間違いは、[固定の文章や画像を変える](operations.md#固定の文章や画像を変える) の手順で修正します。
+コード変更を公開したあとに表示や動作の不具合が見つかった場合の手順です（固定文章や画像のミスは [固定の文章や画像を変える](operations.md#固定の文章や画像を変える) で直して再反映します）。
 
-1. Git の履歴で、原因になった変更のコミットを確かめる。保存するデータの形も変えていた場合は、[データの約束](reference/data.md) と [両方を変えるときの順番](#両方を変えるときの順番) を読み、今のデータを読めるか、管理画面側の変更も戻す必要があるかを先に確認する。
-2. `git revert <コミットID>` で、その変更を打ち消すコミットを作る。
-3. 手元で [テスト](#テスト) と [公開サイトの撮影](#公開サイトを手元で作って確かめる撮影) を行い、問題がなければ push し、[公開サイトを反映する](#公開サイトを反映する) の手動実行と表示確認まで行う。
+1. Git の履歴から原因のコミットを特定する。保存形式を変更していた場合は、戻すコードが現在のスプレッドシートのデータを読めるか先に確認する（[データの仕様](reference/data.md)）。
+2. `git revert <コミットID>` で打ち消しコミットを作る。
+3. 手元で [ユニットテスト](#ユニットテスト) と [公開サイトのスクリーンショット](#公開サイトのローカルビルドとスクリーンショット) を確認し、問題なければプッシュして [公開サイトを反映する](#公開サイトを反映する) を実行する。
 
-ビルドは実行時の掲載内容をスプレッドシートと Drive から読み直します。コードの変更を取り消しても、掲載内容は以前の状態には戻りません。管理画面で公開した内容の間違いは、管理画面で修正してから「公開する」を押します。
+ビルドは実行時のスプレッドシートと Drive をそのまま読むため、コードを戻しても掲載内容は戻りません。掲載内容のミスは管理画面から修正して公開します。
 
-### 両方を変えるときの順番
+### 管理画面と公開サイトの両方を変えるときの反映順
 
-管理画面（GAS）と公開サイト（GitHub Actions）は、同じリポジトリにあっても反映は別々です。スプレッドシートに列を足すなどの変更は、**古いコードでも新しいコードでも読めるように**作っています（列は末尾に足し、使わなくなった列もすぐには消さない）。そのため、ふつうはどちらを先に反映しても壊れません。保存する形を変えるときだけは順番が決まるので、その順番を書き残してください（例：2026年11月の更新履歴の形の変更は、サイトのコードを先に入れた）。
+スプレッドシートに列を追加するといった変更は、**旧コードでも新コードでも読める設計**にしています（列は末尾に足し、不要になった列もしばらく残す）。そのため通常はどちらを先に反映しても壊れません。
+
+保存形式（`formatVersion`）を変えるときだけは反映順が決まるため、必ず [データの仕様](reference/data.md) と作業記録に手順を残してください。
+
+---
+
+## 外部ライブラリ・ツールのバージョンアップ
+
+更新すべきかの判断基準は [更新を入れるかの判断](operations.md#更新を入れるかの判断) を参照してください。更新後は [ユニットテスト](#ユニットテスト) と両方のスクリーンショット撮影で動作を確認します。
+
+| 対象 | 変更箇所 | 手順・確認ポイント |
+|---|---|---|
+| **SheetJS**（Excel 目録読み込み） | `cms/UiMedia.html` の `SHEETJS_URL` と `SHEETJS_INTEGRITY` | 2つを同時に更新する。整合性ハッシュは `curl -s <URL> \| openssl dgst -sha384 -binary \| openssl base64 -A` の先頭に `sha384-` を付けた値。`cms/tools/preview/shoot.cjs` で SRI 読み込み成功を確認する |
+| **Font Awesome**（アイコン） | `cms/Ui.html` と `scripts/sitebuild/page.py` | 両方の URL と `integrity` を同時に更新する。ハッシュは `sha512-` 形式（[cdnjs](https://cdnjs.com/libraries/font-awesome) にも記載あり）。スクリーンショットでアイコン表示を確認する |
+| **Python ライブラリ** | `requirements.txt` | メジャーアップデートで壊れないよう上限（`<3` 等）を付けている。更新後はテスト・スクリーンショットに加え、本番の `Run workflow` が通るか確認する |
+| **GitHub Actions** | `.github/workflows/deploy.yml`・`check.yml`（`actions/checkout@v5` 等） | 更新後、`Run workflow` で本番ビルドが通るか確認する |
+| **Node.js・Python 本体** | `.github/workflows/` の `node-version`・`python-version` と、このページの [動作確認済みのバージョン](#動作確認済みのバージョン) | ローカルと GitHub Actions の両方でテストが通ることを確認する |
+
+---
+
+## 実装上の注意点（ハマりどころ）
+
+### 試すための別環境はない
+
+管理画面にも公開サイトにもステージング環境はありません（[設計の判断](decisions.md)）。GAS の「デプロイをテスト」（URL 末尾 `/dev`）も**本番のスプレッドシート・Drive・GitHub Actions に接続します**。`/dev` で下書き保存すれば本番の下書きに入り、「公開する」を押せば本物のサイトが更新されて全員の下書きが消えます。
+
+- 見た目や動きの確認は、まず手元のプレビューとサンプルデータで行います。
+- `/dev` で確認するのはローカルで再現できない処理（Google サービスとの通信）だけに留め、保存や公開を押すときは本番操作と同じ注意で行ってください。
+
+### 画面のスクリプトに書けない文字列がある
+
+画面スクリプト（`UiCore.html` など 5ファイル）は GAS の `HtmlService` によって `Ui.html` に埋め込まれます。このとき次の文字列が含まれると `<script>` タグが壊れて `Uncaught SyntaxError: Invalid or unexpected token` になり、関数が 1つも定義されずボタンが一切反応しなくなります。
+
+- `https://`、`http://`、`//`（**`//` の行コメントも禁止**。コメントは `/* */` を使う）
+- `image/*`
+- SVG の `xmlns="http://www.w3.org/2000/svg"`
+
+URL は `URL_PROTOCOL + 'www.example.com/…'`（`URL_PROTOCOL = 'https:' + String.fromCharCode(47, 47)`）、MIME タイプは `'image/' + '*'` のように分割して書きます。インライン SVG は `xmlns` なしで動作します。
+
+`cms/tests/ui-script.test.cjs` が構文エラーとこれらの禁止文字列を自動検出します。
+
+### スプレッドシートに書くと値が勝手に変わる
+
+スプレッドシートは `=` で始まる文字を数式、`2026-05-10` を日付、`001` を数値へ自動変換します。コンテンツ用シートへ書くときは、セル書式を「書式なしテキスト」（`@`）に設定してから書き込んでいます（`ContentStore.js` の `writeSheet_`）。新しく書き込み処理を追加するときも必ず `writeSheet_` を通してください。
+
+### `.claspignore` を更新し忘れない
+
+GAS に送らないファイル（Node.js 用のツールやテストなど）は [`cms/.claspignore`](../cms/.claspignore) に記載します。管理画面ディレクトリ内にローカル専用ファイルを追加して書き忘れると GAS へ送信され、GAS 側で構文エラーになることがあります。
+
+### スマホ表示の指定（viewport）は `AppMain.js` にある
+
+`HtmlService` の仕様上、`Ui.html` に `<meta name="viewport">` を書いても効きません。そのため [`cms/AppMain.js`](../cms/AppMain.js) の `doGet()` 内で `addMetaTag` を使って付与しています（ローカルプレビューの `build.cjs` でも同様に付与）。
+
+### ログインの有効期限は操作しても延長されない
+
+セッションの有効期限（スクリプト プロパティ `SESSION_TTL_MINUTES`）は**ログイン完了時点からの固定時間**です。操作や再読み込みをしても延長されません。期限切れになると「セッションが切れています」と表示されるため、部員にはこまめな下書き保存を案内しています。
+
+### Drive を直接いじっても次の変更まで同期されない
+
+公開処理は、前回公開から変更がない項目の Drive フォルダを確認しません（[変わった分だけ処理する](reference/cms.md#contentapijs--画面から呼ばれる入口内容と公開)）。Drive 上で手動でフォルダ名や共有設定を変えても、管理画面上でその項目を変更して公開するまでは元に戻りません。ファイルの管理は管理画面から行ってください。
+
+### 複数の Google アカウントでログインしていると開けない
+
+ブラウザに複数の Google アカウントでログインしていると、GAS ウェブアプリの仕様により「現在、ファイルを開くことができません。」となることがあります。コードでは回避できないため、[部員からよく聞かれること](troubleshooting.md#部員からよく聞かれること) の手順（ゲストモード等）を案内します。
+
+### 改行コード
+
+Windows で編集すると CRLF になりやすいですが、Git で吸収されるため普段は意識しなくて構いません。スクリプトで一括書き換えを行う場合だけ、各ファイルの元の改行コードを保ってください。
