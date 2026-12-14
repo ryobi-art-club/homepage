@@ -8,7 +8,7 @@
 
 前の管理者が対応できるうちに、後任者が次の 8点を実施・確認できることを確かめます。
 
-1. 非公開の「IT係の手引き」を開き、アカウントと権限の引き継ぎ手順を確認できる。
+1. 非公開の[「IT係の手引き」](https://github.com/ryobi-art-club/private-handover-notes/blob/main/README.md)を開き、アカウントと権限の引き継ぎ手順を確認できる。
 2. [Apps Script](https://script.google.com/) で [`cms/.clasp.json`](../cms/.clasp.json) の `scriptId` と一致するプロジェクトを開き、「デプロイ」→「デプロイを管理」から本番デプロイと管理画面 URL を確認できる。
 3. 管理画面にログインできる。
 4. 許可リスト用スプレッドシートを編集できる。
