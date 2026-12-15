@@ -54,7 +54,7 @@ INFORMATION（#info-tabs）：タブ切り替え
 - **公開キャッシュへの配慮**：公開リポジトリのキャッシュは PR 作成可能なユーザーなら読める仕様のため、`prune_cache` で**現在のサイトに載る画像だけ**を残してキャッシュを保存し、保存後に古いキャッシュを削除します。
 - 古いキャッシュの削除ステップは `continue-on-error: true` です（一覧取得上限 100件）。手動でキャッシュを全削除しても次回ビルドで再取得されます。
 - 取得ログには `Images: 120 used, 3 downloaded, 117 from cache, 2 removed from cache, 0 no longer in Drive` のように集計が出ます。Drive 上から削除された画像（`no longer in Drive`）は除外して進みますが、共有切れや通信エラーでメタデータが読めない場合は誤削除を防ぐためビルドを停止します。
-- Pages 用成果物 `github-pages` は既定で 1日間保持されます（`actions/upload-pages-artifact@v3`）。削除依頼対応時は [作品の公開停止・削除依頼に対応する](../operations.md#作品の公開停止削除依頼に対応する) を参照してください。
+- Pages 用成果物 `github-pages` は既定で 1日間保持されます（`actions/upload-pages-artifact@v3`）。
 
 ---
 
